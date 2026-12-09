@@ -636,7 +636,7 @@ const AI = {
     }
     return out;
   },
-  lead(G, seat) {
+  lead(G, seat, opts) {
     const x = ctx(G), hand = G.hands[seat];
     const unseen = unseenFor(G, seat);
     const partner = partnerOf(seat);
@@ -651,6 +651,7 @@ const AI = {
     const bySuit = new Map();
     for (const c of hand) { const su = esuit(c, x); if (!bySuit.has(su)) bySuit.set(su, []); bySuit.get(su).push(c); }
     let best = null, bs = -1e9;
+    const all = opts || null;
     for (const [su, Hs] of bySuit) {
       const cands = [];
       for (const w of [3, 2]) for (let k = 2; ; k++) { const u = findUnits(Hs, w, k, x); if (!u.length) break; cands.push(...u); }
@@ -666,7 +667,7 @@ const AI = {
           const u = boss.flatMap((q) => q.cards);
           let s = (su === 'T' ? 60 : 115) + u.length * 8 + (boss.length === comps.length ? 10 : 0) + Math.random() * 3;
           if (u.some((c) => res.has(c.id)) && u.length < hand.length) s -= 60;
-          if (s > bs) { bs = s; best = u; }
+          if (all) all.push({ cards: u, s }); if (s > bs) { bs = s; best = u; }
         }
       }
       for (const u of cands) {
@@ -683,7 +684,7 @@ const AI = {
         }
         if (u.some((q) => res.has(q.id)) && u.length < hand.length) s -= 60; // save it for the last trick
         s += Math.random() * 3;
-        if (s > bs) { bs = s; best = u; }
+        if (all) all.push({ cards: u, s }); if (s > bs) { bs = s; best = u; }
       }
     }
     return best;
@@ -738,6 +739,151 @@ const AI = {
   play(G, seat) { return G.trick.plays.length ? AI.follow(G, seat) : AI.lead(G, seat); },
 };
 
+
+/* ---------------- Hard computer player: look-ahead over sampled deals ----------------
+   For each sensible move, deal the unseen cards out many ways (consistent with what this
+   player knows), play the hand forward with the regular player logic, and keep the move
+   with the best average result. */
+const now = () => (typeof performance !== 'undefined' ? performance.now() : Date.now());
+const sigCards = (cs) => cs.map(ckey).sort((a, b) => a - b).join('.');
+function dedupe(list) {
+  const seen = new Set(), out = [];
+  for (const cs of list) { if (!cs || !cs.length) continue; const k = sigCards(cs); if (!seen.has(k)) { seen.add(k); out.push(cs); } }
+  return out;
+}
+function followOptions(G, seat) {
+  const x = ctx(G), hand = G.hands[seat], plays = G.trick.plays;
+  const lead = leadDesc(plays[0].cards, x);
+  const res = reserveFor(G, seat, x);
+  const list = [AI.follow(G, seat),
+    constructFollow(hand, lead, x, lowKey(x)), constructFollow(hand, lead, x, pointsKey(x)),
+    constructFollow(hand, lead, x, withRes(lowKey(x), res)), constructFollow(hand, lead, x, withRes(pointsKey(x), res)),
+    constructFollow(hand, lead, x, (c) => -ov(c, x) - (isTrump(c, x) ? 0 : 0))];
+  list.push(...winCandidates(G, seat).slice(0, 6));
+  const Hs = hand.filter((c) => esuit(c, x) === lead.suit);
+  if (!lead.throw && lead.k === 1) {
+    const pool = Hs.length >= lead.N ? Hs : (Hs.length === 0 ? hand : null);
+    if (pool) for (const u of findUnits(pool, lead.w, 1, x)) list.push(u);
+  }
+  return dedupe(list).filter((u) => u.length === lead.N && validateFollow(u, hand, lead, x).ok);
+}
+function leadOptions(G, seat, max) {
+  const all = [];
+  const best = AI.lead(G, seat, all);
+  all.sort((a, b) => b.s - a.s);
+  return dedupe([best, ...all.map((o) => o.cards)]).slice(0, max);
+}
+function sampleWorld(G, seat, x) {
+  const mine = new Set(G.hands[seat].map((c) => c.id));
+  const gone = new Set();
+  for (const p of G.playedBy || []) for (const c of p) gone.add(c.id);
+  if (seat === G.burier) for (const c of G.buried) gone.add(c.id);
+  const pool = G.deck.filter((c) => !mine.has(c.id) && !gone.has(c.id));
+  shuffle(pool);
+  const slots = [0, 1, 2, 3].map((s) => (s === seat ? 0 : G.hands[s].length));
+  const kittySlots = seat === G.burier ? 0 : G.buried.length;
+  const hands = [[], [], [], []], kitty = [];
+  // a declarer still holds the level cards they showed
+  if (G.decl && G.decl.seat !== seat) {
+    const d = G.decl, ds = d.seat;
+    const isShown = (c) => (d.joker ? c.s === 4 && c.r === (d.joker === 'BJ' ? 14 : 13) : c.s === d.suit && c.r === G.level);
+    const playedN = ((G.playedBy || [])[ds] || []).filter(isShown).length;
+    let need = Math.min(d.count - playedN, slots[ds]);
+    for (let i = 0; i < pool.length && need > 0; i++) if (isShown(pool[i])) { hands[ds].push(pool[i]); slots[ds]--; need--; pool.splice(i--, 1); }
+  }
+  const ok = (s, c) => !G.voids[s][suitIdx(esuit(c, x))];
+  const elig = (c) => [0, 1, 2, 3].filter((s) => s !== seat && ok(s, c)).length;
+  pool.sort((a, b) => elig(a) - elig(b));
+  let ks = kittySlots;
+  for (const c of pool) {
+    const seats = [0, 1, 2, 3].filter((s) => slots[s] > 0 && ok(s, c));
+    let cap = seats.reduce((a, s) => a + slots[s], 0) + ks;
+    if (!cap) { const any = [0, 1, 2, 3].filter((s) => slots[s] > 0); if (any.length) { const s = any[0]; hands[s].push(c); slots[s]--; } else { kitty.push(c); ks--; } continue; }
+    let r = Math.random() * cap;
+    let placed = false;
+    for (const s of seats) { if (r < slots[s]) { hands[s].push(c); slots[s]--; placed = true; break; } r -= slots[s]; }
+    if (!placed) { kitty.push(c); ks--; }
+  }
+  return { hands, kitty };
+}
+function cloneForSim(G, seat, world) {
+  return {
+    level: G.level, trump: G.trump, decl: G.decl, dealer: G.dealer, burier: G.burier, levels: G.levels, chaodi: G.chaodi,
+    hands: G.hands.map((h, s) => (s === seat ? h.slice() : world.hands[s])),
+    buried: seat === G.burier ? G.buried : world.kitty,
+    trick: { leader: G.trick.leader, plays: G.trick.plays.slice() },
+    points: G.points, played: G.played.slice(), voids: G.voids.map((v) => v.slice()),
+    playedBy: G.playedBy.map((p) => p.slice()), phase: 'play', deck: G.deck,
+  };
+}
+function simResolve(S) {
+  const x = ctx(S), plays = S.trick.plays;
+  const wi = trickWinner(plays, x), winner = plays[wi].seat;
+  const attackers = team(winner) !== team(S.dealer);
+  if (attackers) S.points += sumPts(plays.flatMap((p) => p.cards));
+  if (S.hands.every((h) => h.length === 0)) {
+    if (attackers) {
+      const ld = leadDesc(plays[0].cards, x);
+      const mult = ld.comps.some((c) => c.k >= 2) ? 8 : 2 * Math.max(...ld.comps.map((c) => c.w));
+      S.points += sumPts(S.buried) * mult;
+    }
+    S.done = true;
+  } else S.trick = { leader: winner, plays: [] };
+  S.tricks = (S.tricks || 0) + 1;
+}
+function attackerValue(p, done) {
+  if (!done) return p;
+  return p + (p >= THRESHOLD ? 40 : 0) + (p >= THRESHOLD + STEP ? 20 : 0) + (p >= THRESHOLD + 2 * STEP ? 20 : 0) - (p < STEP ? 20 : 0) - (p === 0 ? 20 : 0);
+}
+function rollout(S, maxTricks) {
+  let guard = 0;
+  while (!S.done && S.tricks < maxTricks && guard++ < 400) {
+    if (S.trick.plays.length === 4) { simResolve(S); continue; }
+    const s = turnSeat(S);
+    const cards = AI.play(S, s);
+    playCards(S, s, cards);
+  }
+  if (!S.done && S.trick.plays.length === 4) simResolve(S);
+}
+const HARD = {
+  budgetMs: 400,
+  margin: 4, // switch away from the regular choice only if it gains 4+ points on average
+  z: 2,      // ...and that gain is clearly not luck
+  play(G, seat, budget) {
+    const x = ctx(G);
+    const leading = !G.trick.plays.length;
+    const cands = leading ? leadOptions(G, seat, 9) : followOptions(G, seat);
+    if (cands.length <= 1) return cands[0] || AI.play(G, seat);
+    const hand = G.hands[seat];
+    const horizon = 99; // always play the hand out to the end (kitty bonus and thresholds matter)
+    const attTeam = 1 - team(G.dealer);
+    const sign = team(seat) === attTeam ? 1 : -1;
+    // paired comparison against the regular choice (cands[0]) on the same sampled deals
+    const sum = cands.map(() => 0), sq = cands.map(() => 0);
+    let n = 0;
+    const t0 = now(), lim = budget || HARD.budgetMs;
+    while (n < 6 || now() - t0 < lim) {
+      const world = sampleWorld(G, seat, x);
+      const v = cands.map((c) => {
+        const S = cloneForSim(G, seat, world);
+        S.tricks = 0;
+        try { playCards(S, seat, c); rollout(S, horizon); return sign * attackerValue(S.points, !!S.done); }
+        catch (e) { return -1e6; }
+      });
+      for (let i = 1; i < cands.length; i++) { const d = v[i] - v[0]; sum[i] += d; sq[i] += d * d; }
+      n++;
+      if (n >= 400) break;
+    }
+    HARD.last = { n, cands: cands.length };
+    let bi = 0, bm = 0;
+    for (let i = 1; i < cands.length; i++) {
+      const m = sum[i] / n, sd = Math.sqrt(Math.max(0, sq[i] / n - m * m)), se = sd / Math.sqrt(n) + 1e-9;
+      if (m > HARD.margin && m / se > HARD.z && m > bm) { bm = m; bi = i; }
+    }
+    return cands[bi];
+  },
+};
+
 function sortHand(cards, x) {
   const k = (c) => { const su = esuit(c, x); return (su === 'T' ? 4 : su) * 1000 + ov(c, x) * 10 + c.s; };
   return cards.slice().sort((a, b) => k(a) - k(b));
@@ -746,8 +892,8 @@ function sortHand(cards, x) {
 const API = {
   SUIT_SYM, SUIT_NAME, RANK_TXT, NAMES, NDECKS, KITTY, HAND, DEALT, TOTAL_POINTS, THRESHOLD, STEP,
   makeDeck, shuffle, team, partnerOf, isTrump, esuit, ov, pts, sumPts, ckey, cardText, suitLabel, classify, shapeName,
-  JACK, raise, unseenFor, IDS, findUnits, decompose, leadDesc, throwCheck, validateLead, validateFollow, trickWinner, ctx, newGame, startHand, dealRound, declOptions, declare, declText,
-  finishDeclare, afterDeal, chaodiAct, finishChaodi, bury, turnSeat, leadCls, checkPlay, playCards, resolveTrick, nextHand, AI, constructFollow, sortHand, lowKey, pointsKey,
+  JACK, raise, unseenFor, IDS, isBoss, findUnits, decompose, leadDesc, throwCheck, validateLead, validateFollow, trickWinner, ctx, newGame, startHand, dealRound, declOptions, declare, declText,
+  HARD, followOptions, leadOptions, sampleWorld, finishDeclare, afterDeal, chaodiAct, finishChaodi, bury, turnSeat, leadCls, checkPlay, playCards, resolveTrick, nextHand, AI, constructFollow, sortHand, lowKey, pointsKey,
 };
 if (typeof module !== 'undefined' && module.exports) module.exports = API; else root.TR = API;
 })(this);

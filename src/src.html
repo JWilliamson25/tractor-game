@@ -151,6 +151,29 @@ header { display: flex; align-items: center; gap: 10px; padding: 8px 14px 6px; }
 #hand .card.sel { transform: translateY(-15px); box-shadow: 0 0 0 2px var(--gold), 0 6px 12px rgba(0,0,0,.35); }
 
 /* toast + modals */
+.coach { background: rgba(6, 26, 22, .94); border: 1px solid rgba(217,168,78,.5); border-radius: 14px; padding: 10px 12px; display: flex; flex-direction: column; gap: 8px; }
+.coach[hidden] { display: none; }
+.coach .ch { display: flex; align-items: center; gap: 8px; font-size: 11.5px; letter-spacing: .1em; text-transform: uppercase; color: var(--gold); }
+.coach .ch .prog { margin-left: auto; letter-spacing: 0; text-transform: none; color: var(--mist); font-size: 12px; }
+.coach .cb { font-size: 14.5px; line-height: 1.55; color: var(--ivory); }
+.coach .cb b { color: var(--gold); font-weight: 600; }
+.coach .cb .err { color: #f2a08f; display: block; margin-top: 4px; }
+.coach .ca { display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
+.coach .ca .btn { min-height: 36px; padding: 7px 12px; }
+.coach .ca .ghost { background: transparent; border-color: transparent; color: var(--mist); font-weight: 500; margin-right: auto; }
+.tok { display: inline-block; background: var(--ivory); color: var(--ink); border-radius: 4px; padding: 0 5px; margin: 1px 2px; font-family: var(--idx); font-weight: 700; font-size: 15px; line-height: 1.35; white-space: nowrap; }
+.tok.red { color: var(--cinnabar); }
+.tok.tr { box-shadow: inset 0 -3px 0 var(--gold); }
+.inl { display: inline-flex; vertical-align: -11px; padding-left: 12px; margin: 0 2px; }
+.inl .card.mini { --cw: 25px; --ch: 35px; --ov: -11px; padding: 1px 0 0 2px; border-radius: 3px; }
+.inl .card.mini .r { font-size: 12px; } .inl .card.mini .s { font-size: 10px; }
+.sug { display: inline-flex; padding-left: 14px; vertical-align: middle; }
+#hand .card.glow { box-shadow: 0 0 0 2px var(--gold), 0 0 16px rgba(217,168,78,.7); }
+.lesson-list { display: flex; flex-direction: column; gap: 8px; margin-top: 12px; }
+.lesson-list .btn { display: flex; justify-content: space-between; text-align: left; gap: 8px; }
+.lesson-list .btn .ok { color: var(--gold); }
+.welcome-acts { display: flex; flex-direction: column; gap: 8px; margin-top: 16px; }
+.welcome-acts .btn { min-height: 48px; font-size: 15px; }
 #toast { position: fixed; left: 50%; top: calc(12px + env(safe-area-inset-top)); transform: translateX(-50%); z-index: 30; display: flex; flex-direction: column; gap: 6px; align-items: center; pointer-events: none; }
 .toast { background: var(--ink); color: var(--ivory); border: 1px solid var(--line); padding: 8px 14px; border-radius: 999px; font-size: 14px; box-shadow: 0 6px 18px rgba(0,0,0,.4); animation: tin .25s ease-out; }
 @keyframes tin { from { opacity: 0; transform: translateY(-6px); } }
@@ -205,6 +228,7 @@ header { display: flex; align-items: center; gap: 10px; padding: 8px 14px 6px; }
   #hand { gap: 8px 10px; padding-top: 16px; max-height: 44vh; }
   .btn { padding: 8px 11px; font-size: 13.5px; }
   #status { font-size: 13px; }
+  .coach .cb { font-size: 13.5px; }
 }
 @media (max-width: 420px) {
   header { gap: 4px; padding: 6px 8px 4px; }
@@ -236,6 +260,7 @@ header { display: flex; align-items: center; gap: 10px; padding: 8px 14px 6px; }
     <div class="seat e" id="seat1"></div>
   </main>
   <section id="dock">
+    <div id="coach" class="coach" hidden></div>
     <div id="bar"><div id="status"></div><div class="btns" id="btns"></div></div>
     <div id="hand" aria-label="Your hand"></div>
   </section>
@@ -247,6 +272,9 @@ header { display: flex; align-items: center; gap: 10px; padding: 8px 14px 6px; }
 /*ENGINE*/
 </script>
 <script>
+/*LESSONS*/
+</script>
+<script>
 (function () {
 'use strict';
 const T = window.TR;
@@ -254,16 +282,20 @@ const $ = (id) => document.getElementById(id);
 const SAVE_KEY = 'tractor3.save.v1';
 const SEAT_POS = ['s', 'e', 'n', 'w'];
 const GLYPH = ['你', '俊', '梅', '林'];
-const S = { G: null, sel: new Set(), speed: 'normal', showLast: false, err: '', timer: null, lastPlusAt: 0, plus: 0, stampTrump: false, modal: null, lastDropKey: '' };
+const TU = window.TUT;
+const LESSON_KEY = 'tractor3.lessons.v1';
+const S = { tut: null, coach: false, skill: 'hard', coachKey: '', coachSug: null, G: null, sel: new Set(), speed: 'normal', showLast: false, err: '', timer: null, lastPlusAt: 0, plus: 0, stampTrump: false, modal: null, lastDropKey: '' };
 
 const delay = () => (S.speed === 'fast' ? 330 : 750);
 const pauseTrick = () => (S.speed === 'fast' ? 900 : 1500);
 const DEAL_MS = 85;
 const stepDelay = () => (S.speed === 'fast' ? 850 : 1700);
 
-function save() { try { localStorage.setItem(SAVE_KEY, JSON.stringify({ G: S.G, speed: S.speed })); } catch (e) {} }
+function save() { try { localStorage.setItem(SAVE_KEY, JSON.stringify({ G: S.tut ? S.tut.mainG : S.G, speed: S.speed, skill: S.skill, coach: S.coach })); } catch (e) {} }
+function lessonsDone() { try { return JSON.parse(localStorage.getItem(LESSON_KEY) || '[]'); } catch (e) { return []; } }
+function markLesson(i) { try { const d = lessonsDone(); if (!d.includes(i)) d.push(i); localStorage.setItem(LESSON_KEY, JSON.stringify(d)); } catch (e) {} }
 function load() { try { const v = JSON.parse(localStorage.getItem(SAVE_KEY) || 'null'); return v && v.G ? v : null; } catch (e) { return null; } }
-if (window.claude && window.claude.hot && window.claude.hot.snapshot) window.claude.hot.snapshot(() => ({ G: S.G, speed: S.speed }));
+if (window.claude && window.claude.hot && window.claude.hot.snapshot) window.claude.hot.snapshot(() => ({ G: S.tut ? S.tut.mainG : S.G, speed: S.speed, skill: S.skill, coach: S.coach }));
 
 function toast(msg, ms = 2600) {
   const el = document.createElement('div'); el.className = 'toast'; el.textContent = msg;
@@ -349,6 +381,7 @@ function render() {
   renderCenter(G, x);
   renderHand(G, x);
   renderBar(G, x);
+  renderCoach(G, x);
   $('btnLast').classList.toggle('on', S.showLast);
   $('btnLast').setAttribute('aria-pressed', String(S.showLast));
   $('btnLast').disabled = !G.lastTrick;
@@ -413,7 +446,8 @@ function renderHand(G, x) {
     if (k !== curKey) { cur = []; groups.push(cur); curKey = k; }
     cur.push(c);
   }
-  $('hand').innerHTML = groups.map((g) => `<div class="grp">${g.map((c) => cardHTML(c, x, (S.sel.has(c.id) ? 'sel' : '') + (kit && kit.has(c.id) ? ' kit' : ''))).join('')}</div>`).join('');
+  const glow = tutGlow(G);
+  $('hand').innerHTML = groups.map((g) => `<div class="grp">${g.map((c) => cardHTML(c, x, (S.sel.has(c.id) ? 'sel' : '') + (kit && kit.has(c.id) ? ' kit' : '') + (glow.has(c.id) && !S.sel.has(c.id) ? ' glow' : ''))).join('')}</div>`).join('');
 }
 
 function myTurn(G) { return G.phase === 'play' && G.trick.plays.length < 4 && T.turnSeat(G) === 0; }
@@ -421,6 +455,8 @@ function selCards(G) { return G.hands[0].filter((c) => S.sel.has(c.id)); }
 
 function renderBar(G, x) {
   let st = '', bt = '';
+  const tst = tutStep();
+  if (tst && (S.tut.done || tst.kind === 'say' || tst.kind === 'select')) { $('status').innerHTML = ''; $('btns').innerHTML = ''; return; }
   if (G.phase === 'deal' && G.chaodi) {
     st = `Dealing… <strong>${nm(G.dealer)} deals</strong> and picks up the kitty first. Then it goes around the table: show more ${rankTxt(G.level)}s or jokers to take it.`;
   } else if (G.phase === 'deal') {
@@ -474,12 +510,16 @@ function renderModal() {
   const root = $('modalRoot');
   const G = S.G;
   let m = S.modal;
-  if (!m && (G.phase === 'handEnd' || G.phase === 'gameOver') && !S.resultDismissed) m = 'result';
+  if (!m && !S.tut && (G.phase === 'handEnd' || G.phase === 'gameOver') && !S.resultDismissed) m = 'result';
   if (!m) { root.innerHTML = ''; return; }
   let h = '';
   if (m === 'rules') h = rulesHTML();
   else if (m === 'menu') h = `<h2>Menu</h2><div class="menu-list">
+      ${S.tut ? '<button class="btn" type="button" data-act="tutexit">Leave the lessons and go back to your game</button>' : ''}
+      <button class="btn" type="button" data-act="learn">Learn to play (${TU.LESSONS.length} short lessons)</button>
       <button class="btn" type="button" data-act="rules">How to play &amp; house rules</button>
+      <button class="btn" type="button" data-act="coach">Coach tips: ${S.coach ? 'On' : 'Off'} (tap to change)</button>
+      <button class="btn" type="button" data-act="skill">Computer skill: ${S.skill === 'hard' ? 'Hard' : 'Normal'} (tap to change)</button>
       <button class="btn" type="button" data-act="speed">Computer speed: ${S.speed === 'fast' ? 'Fast' : 'Normal'} (tap to change)</button>
       <button class="btn" type="button" data-act="history">Score history</button>
       <button class="btn" type="button" data-act="new">Start a new game</button></div>
@@ -487,8 +527,19 @@ function renderModal() {
   else if (m === 'confirmNew') h = `<h2>Start over?</h2><p>This ends the current game. Levels go back to 2 for both teams.</p><div class="acts"><button class="btn" type="button" data-act="close">Keep playing</button><button class="btn primary" type="button" data-act="newyes">New game</button></div>`;
   else if (m === 'history') h = historyHTML(G);
   else if (m === 'played') h = playedHTML(G);
+  else if (m === 'learn') h = learnHTML();
+  else if (m === 'welcome') h = `<h2>Tractor 拖拉机</h2><p>A card game for two teams of two, played here with three decks. You and your partner Mei play against Jun and Lin.</p>
+      <div class="welcome-acts"><button class="btn primary" type="button" data-act="lesson:0">I'm new: teach me (about 5 minutes)</button>
+      <button class="btn" type="button" data-act="close">I know how to play: deal me in</button></div>
+      <p style="margin-top:14px;font-size:13px;color:var(--mist)">You can open the lessons, the rules and coach tips from the Menu at any time.</p>`;
   else if (m === 'result') h = resultHTML(G);
   root.innerHTML = `<div class="modal" role="dialog" aria-modal="true"><div class="sheet">${h}</div></div>`;
+}
+function learnHTML() {
+  const done = lessonsDone();
+  return `<h2>Learn to play</h2><p>Short lessons on the real table with practice hands. Your game is saved while you learn.</p>
+    <div class="lesson-list">${TU.LESSONS.map((L, i) => `<button class="btn" type="button" data-act="lesson:${i}"><span>${i + 1}. ${L.title}</span><span class="ok">${done.includes(i) ? '✓ done' : ''}</span></button>`).join('')}</div>
+    <div class="acts"><button class="btn primary" type="button" data-act="close">Close</button></div>`;
 }
 function playedHTML(G) {
   const x = T.ctx(G);
@@ -543,6 +594,7 @@ function resultHTML(G) {
 function rulesHTML() {
   return `<h2>Tractor 拖拉机</h2>
   <p>You and Mei (across from you) play against Jun and Lin. Each hand, one team deals and defends; the other team attacks and tries to capture points. Teams climb from 2 to Ace.</p>
+  <p><button class="btn" type="button" data-act="learn">Prefer to learn by playing? Open the lessons</button></p>
   <h3>Your table's 3-deck rules</h3>
   <ul><li>Three full decks with jokers: 162 cards. Everyone gets 39; the last 6 are the kitty.</li>
   <li>While dealing, show a card of the current level (the "wild" level card) to make its suit trump. Two or three of the same level card overcall one. Two or more of the same joker overcall a suit and make it no-trump.</li>
@@ -572,6 +624,168 @@ function rulesHTML() {
   <div class="acts"><button class="btn primary" type="button" data-act="close">Got it</button></div>`;
 }
 
+/* ---------------- tutorial + coach ---------------- */
+function tutStep() { return S.tut && S.tut.si >= 0 ? TU.LESSONS[S.tut.li].steps[S.tut.si] : null; }
+function richText(str) {
+  const x = T.ctx(S.G);
+  const tok = (c) => {
+    const red = c.s === 1 || c.s === 3 || (c.s === 4 && c.r === 14);
+    const tr = x.trump !== -2 && T.isTrump(c, x);
+    const label = c.s === 4 ? (c.r === 14 ? '大王' : '小王') : rankTxt(c.r) + T.SUIT_SYM[c.s];
+    return `<span class="tok${red ? ' red' : ''}${tr ? ' tr' : ''}">${label}</span>`;
+  };
+  return str.replace(/\[\[(.+?)\]\]/g, (m, spec) => { let i = -1; return TU.parse(spec, () => i--).map(tok).join(''); });
+}
+function tutGlow(G) {
+  const st = tutStep();
+  if (!st || S.tut.done || !st.hint || st.kind === 'say') return new Set();
+  if (st.kind === 'play' && !myTurn(G)) return new Set();
+  const p = TU.pick(G.hands[0], st.hint);
+  return new Set(p ? p.map((c) => c.id) : []);
+}
+function tutStart(li) {
+  S.tut = { mainG: S.tut ? S.tut.mainG : S.G, li, si: -1, done: false, fb: '' };
+  S.modal = null; S.showLast = false;
+  clearTimeout(S.timer);
+  tutNext();
+}
+function tutNext() {
+  const t = S.tut;
+  let L = TU.LESSONS[t.li];
+  if (t.si >= 0 && t.si === L.steps.length - 1) {
+    markLesson(t.li);
+    if (L.steps[t.si].final || t.li === TU.LESSONS.length - 1) return tutFinish();
+    t.li++; t.si = -1; L = TU.LESSONS[t.li];
+  }
+  t.si++;
+  const st = L.steps[t.si];
+  t.done = false; t.fb = ''; S.err = ''; S.sel.clear(); S.showLast = false;
+  clearTimeout(S.timer);
+  if (st.setup) { S.G = st.setup(); S.stampTrump = true; }
+  render(); schedule();
+}
+function tutExit() {
+  clearTimeout(S.timer);
+  S.G = S.tut.mainG; S.tut = null; S.sel.clear(); S.err = ''; S.showLast = false;
+  render(); schedule();
+}
+function tutFinish() { S.coach = true; tutExit(); save(); toast('Coach tips are on. Have fun!'); }
+function tutComplete(st) {
+  S.tut.done = true;
+  S.tut.fb = typeof st.after === 'function' ? st.after(S.G) : (st.after || '');
+  S.err = ''; S.sel.clear();
+  render();
+}
+function tutSchedule() {
+  const G = S.G, st = tutStep();
+  if (!st || S.tut.done || st.kind !== 'play' || G.phase !== 'play') return;
+  if (G.trick.plays.length === 4) {
+    S.timer = setTimeout(() => {
+      const before = G.points;
+      T.resolveTrick(G);
+      if (G.points > before) { S.plus = G.points - before; S.lastPlusAt = Date.now(); }
+      tutComplete(st);
+    }, pauseTrick());
+    return;
+  }
+  const s = T.turnSeat(G);
+  if (s === 0) return;
+  S.timer = setTimeout(() => {
+    const cards = (st.script && st.script[s] && TU.pick(G.hands[s], st.script[s])) || T.AI.play(G, s);
+    T.playCards(G, s, cards);
+    render(); tutSchedule();
+  }, delay());
+}
+
+function suitWord(su) { return su === 'T' ? 'trump' : T.SUIT_NAME[su]; }
+/* Plain-language reason for a suggested play */
+function explainPlay(G, cards) {
+  const x = T.ctx(G), plays = G.trick.plays;
+  const unseen = T.unseenFor(G, 0);
+  if (!plays.length) {
+    const d = T.leadDesc(cards, x);
+    const su = suitWord(d.suit);
+    if (d.throw) return `Throw these together: nobody can beat any piece of them, so they all win at once.`;
+    const shape = d.k === 1 && d.w === 1 ? 'card' : T.shapeName(d);
+    const boss = T.isBoss(cards, x, unseen);
+    if (d.suit !== 'T' && boss) return `Nobody can beat this ${shape}: it's the highest ${su.replace(/s$/, '')}${shape === 'card' ? '' : ' ' + shape} still out. Cash it while you can${T.sumPts(cards) ? ', points and all' : ''}.`;
+    if (d.suit === 'T') return boss ? `Leading your top trump pulls trumps out of the other hands, which makes your other suits safer later.` : `Leading trump draws out the other players' trumps.`;
+    if (G.voids[2][d.suit]) return `Mei is out of ${su}, so she can trump this and win it for your team.`;
+    if (T.sumPts(cards) === 0) return `Lead something cheap that you don't mind losing, and keep your strong cards for later.`;
+    return `A safe lead from ${su}: it gives away as little as possible.`;
+  }
+  const lead = T.leadCls(G);
+  const bi = T.trickWinner(plays, x), bestSeat = plays[bi].seat;
+  const sim = plays.concat([{ seat: 0, cards }]);
+  const wins = T.trickWinner(sim, x) === sim.length - 1;
+  const tp = T.sumPts(plays.flatMap((p) => p.cards)), mine = T.sumPts(cards);
+  const last = G.hands[0].length === lead.N;
+  const su = suitWord(lead.suit);
+  const Hs = G.hands[0].filter((c) => T.esuit(c, x) === lead.suit);
+  const forced = Hs.length > 0 && Hs.length <= lead.N ? ` You only have ${Hs.length} ${su} left, so ${Hs.length === lead.N ? 'these are' : 'all of them go in'}.` : '';
+  if (wins) {
+    const ruff = lead.suit !== 'T' && cards.every((c) => T.isTrump(c, x));
+    let why = ruff ? `You're out of ${su}, so trump it and win` : `This beats ${bestSeat === 2 ? 'Mei' : nm(bestSeat)}'s cards and wins the trick`;
+    why += tp + mine ? ` (${tp + mine} points).` : '.';
+    if (last) why += ' The last trick decides the kitty bonus, so it\'s worth winning.';
+    return why + forced;
+  }
+  if (bestSeat === 2) return (mine ? `Mei is winning this trick, so give her your points (+${mine}).` : `Mei is winning, so play low and save your good cards.`) + forced;
+  return `${nm(bestSeat)} is winning and you can't beat it cheaply, so play low and keep points away from them.` + (mine ? ` (You have to give up ${mine} here.)` : '') + forced;
+}
+function coachTip(G, x) {
+  const key = [G.handNo, G.phase, G.played.length, G.trick ? G.trick.plays.length : -1, G.cd ? G.cd.log.length : -1, G.decl ? G.decl.str : 0, G.dealIdx >= T.DEALT].join('|');
+  if (S.coachKey === key) return S.coachSug;
+  S.coachKey = key;
+  let tip = null;
+  const L = rankTxt(G.level);
+  if (G.phase === 'deal' && !G.chaodi) {
+    const opts = T.declOptions(G, 0).filter((o) => !o.joker);
+    if (opts.length) {
+      let best = opts[0], br = -1;
+      for (const o of opts) { const r = T.AI.declRatio(G, 0, o); if (r > br) { br = r; best = o; } }
+      const n = Math.round(br * G.hands[0].length);
+      tip = { text: `You hold a ${L}, the level card. Showing it makes its suit trump${G.dealer === null ? ' and, this first hand, makes you the dealer' : ''}. Your best choice is ${T.SUIT_SYM[best.suit]}: you'd have ${n} trumps. ${G.decl ? 'You need more copies than the current call to beat it.' : 'Declare once you have a decent number of that suit.'}` };
+    } else tip = { text: `Watch for a ${L} in your hand. Showing one names its suit as trump. Pick the suit where you hold the most cards.` };
+  } else if (G.phase === 'bury' && G.burier === 0) {
+    tip = { text: `Bury 6 cards you won't need: low cards with no points, ideally emptying a short suit so you can trump it later. The attackers score buried points ×2 or more if they win the last trick.`, cards: T.AI.bury(G), label: 'Pick 6 for me' };
+  } else if (G.phase === 'chaodi' && G.cd.turn === 0) {
+    const o = T.AI.chaodi(G, 0), opts = T.declOptions(G, 0);
+    if (o) tip = { text: `Taking the kitty with ${T.declText(o)} would make ${T.SUIT_NAME[o.suit]} trump, and you'd hold a lot of them. Worth it.` };
+    else if (!opts.length) tip = { text: `You can't beat ${G.decl ? T.declText(G.decl) : 'the current call'}, so pass.` };
+    else if (G.decl && T.team(G.cd.holder) === 0) tip = { text: `${G.cd.holder === 2 ? 'Mei' : 'You'} already ${G.cd.holder === 2 ? 'holds' : 'hold'} the kitty for your team. Pass.` };
+    else tip = { text: `You could take it, but your hand isn't strong enough in another suit to be worth changing trump. Pass.` };
+  } else if (myTurn(G)) {
+    const cards = T.AI.play(G, 0);
+    tip = { text: explainPlay(G, cards), cards: cards.map((c) => c.id), show: cards, label: 'Use this' };
+  }
+  S.coachSug = tip;
+  return tip;
+}
+function renderCoach(G, x) {
+  const el = $('coach');
+  const st = tutStep();
+  if (st) {
+    const L = TU.LESSONS[S.tut.li];
+    let body = S.tut.done ? S.tut.fb : (st.turnText && myTurn(G) ? st.turnText : st.text);
+    if (S.err && !S.tut.done) body += `<span class="err">${S.err}</span>`;
+    const lastStep = S.tut.si === L.steps.length - 1;
+    const canNext = S.tut.done || st.kind === 'say';
+    let acts = `<button class="btn ghost" type="button" data-act="tutexit">Exit lessons</button>`;
+    if (!S.tut.done && st.hint && st.kind !== 'say') acts += `<button class="btn" type="button" data-act="tutshow">Show me</button>`;
+    if (!S.tut.done && st.kind === 'select') acts += `<button class="btn" type="button" data-act="tutclear">Clear</button><button class="btn primary" type="button" data-act="tutcheck">Check</button>`;
+    if (canNext) acts += `<button class="btn primary" type="button" data-act="tutnext">${st.final ? 'Play a coached game' : lastStep ? (S.tut.li === TU.LESSONS.length - 1 ? 'Finish' : 'Next lesson') : 'Next'}</button>`;
+    el.innerHTML = `<div class="ch">Lesson ${S.tut.li + 1} of ${TU.LESSONS.length} · ${L.title}<span class="prog">${S.tut.si + 1}/${L.steps.length}</span></div><div class="cb">${richText(body)}</div><div class="ca">${acts}</div>`;
+    el.hidden = false;
+    return;
+  }
+  const tip = S.coach ? coachTip(G, x) : null;
+  if (!tip) { el.hidden = true; el.innerHTML = ''; return; }
+  const sug = tip.show ? `<span class="sug">${T.sortHand(tip.show, x).map((c) => cardHTML(c, x, 'mini')).join('')}</span>` : '';
+  el.innerHTML = `<div class="ch">Coach${sug ? ' suggests' : ''}${sug}</div><div class="cb">${tip.text}</div><div class="ca"><button class="btn ghost" type="button" data-act="coach">Turn tips off</button>${tip.cards ? `<button class="btn primary" type="button" data-act="coachuse">${tip.label}</button>` : ''}</div>`;
+  el.hidden = false;
+}
+
 /* ---------------- flow ---------------- */
 function commit() { save(); render(); schedule(); }
 function npcDeclareRound(final) {
@@ -589,6 +803,7 @@ function npcDeclareRound(final) {
 function schedule() {
   clearTimeout(S.timer);
   const G = S.G; if (!G || S.modal) return;
+  if (S.tut) { tutSchedule(); return; }
   if (G.phase === 'deal') {
     if (G.dealIdx < T.DEALT) S.timer = setTimeout(() => { T.dealRound(G); if (!G.chaodi) npcDeclareRound(false); commit(); }, DEAL_MS);
     else if (G.chaodi) S.timer = setTimeout(() => { T.afterDeal(G); S.sel.clear(); commit(); }, stepDelay());
@@ -627,13 +842,14 @@ function schedule() {
       return;
     }
     const s = T.turnSeat(G);
+    const hard = S.skill === 'hard';
     if (s !== 0) S.timer = setTimeout(() => {
-      const cards = T.AI.play(G, s);
+      const cards = hard ? T.HARD.play(G, s, S.speed === 'fast' ? 250 : 400) : T.AI.play(G, s);
       const isThrow = !G.trick.plays.length && !T.classify(cards, T.ctx(G));
       T.playCards(G, s, cards); S.showLast = false;
       if (isThrow && !G.throwFail) toast(`${nm(s)} throws ${cards.length} cards nobody can beat`);
       throwNote(); commit();
-    }, delay());
+    }, hard ? Math.max(80, delay() - 400) : delay());
   }
 }
 
@@ -670,7 +886,9 @@ document.addEventListener('click', (e) => {
   const G = S.G;
   const card = e.target.closest('#hand .card');
   if (card) {
-    if (G.phase === 'bury' && G.burier === 0 || myTurn(G)) {
+    const tst = tutStep();
+    if (tst && (S.tut.done || tst.kind === 'say')) return;
+    if (G.phase === 'bury' && G.burier === 0 || myTurn(G) || (tst && tst.kind === 'select')) {
       const id = +card.dataset.id;
       if (S.sel.has(id)) S.sel.delete(id); else {
         if (G.phase === 'bury' && S.sel.size >= 6) { S.err = ''; toast('You already picked 6. Tap one to unpick it.'); return; }
@@ -696,8 +914,13 @@ document.addEventListener('click', (e) => {
   switch (b.id) {
     case 'bStart': startHandClicked(); break;
     case 'bPass': if (G.phase === 'chaodi' && G.cd.turn === 0) { T.chaodiAct(G, 0, null); afterChaodiStep(); commit(); } break;
-    case 'bBury': if (S.sel.size === 6) { T.bury(G, [...S.sel]); S.sel.clear(); if (!G.chaodi) toast('Kitty buried. You lead.'); commit(); } break;
+    case 'bBury': if (S.sel.size === 6) {
+      T.bury(G, [...S.sel]); S.sel.clear();
+      if (S.tut) { tutComplete(tutStep()); break; }
+      if (!G.chaodi) toast('Kitty buried. You lead.'); commit();
+    } break;
     case 'bHint':
+      if (S.tut) { modalAct('tutshow'); break; }
       if (G.phase === 'bury') { S.sel = new Set(T.AI.bury(G)); render(); }
       else if (myTurn(G)) { S.sel = new Set(T.AI.play(G, 0).map((c) => c.id)); S.err = ''; render(); }
       break;
@@ -705,6 +928,8 @@ document.addEventListener('click', (e) => {
     case 'bPlay': {
       const cards = selCards(G); const v = T.checkPlay(G, 0, cards);
       if (!v.ok) { S.err = v.msg; render(); break; }
+      const tst = tutStep();
+      if (tst && tst.check) { const m = tst.check(cards, G); if (m) { S.err = m; render(); break; } }
       T.playCards(G, 0, cards); S.sel.clear(); S.err = ''; S.showLast = false; throwNote(); commit(); break;
     }
     case 'bResult': S.resultDismissed = false; render(); break;
@@ -719,6 +944,16 @@ document.addEventListener('keydown', (e) => {
 });
 function modalAct(a) {
   const G = S.G;
+  if (a.startsWith('lesson:')) return tutStart(+a.slice(7));
+  if (a === 'learn') { S.modal = 'learn'; render(); return; }
+  if (a === 'tutexit') { S.modal = null; return tutExit(); }
+  if (a === 'tutnext') return tutNext();
+  if (a === 'tutshow') { const st = tutStep(); const p = st && st.hint && TU.pick(G.hands[0], st.hint); if (p) { S.sel = new Set(p.map((c) => c.id)); S.err = ''; render(); } return; }
+  if (a === 'tutclear') { S.sel.clear(); S.err = ''; render(); return; }
+  if (a === 'tutcheck') { const st = tutStep(); const m = st.check(selCards(G), G); if (m) { S.err = m; render(); } else tutComplete(st); return; }
+  if (a === 'coach') { S.coach = !S.coach; S.coachKey = ''; save(); render(); return; }
+  if (a === 'skill') { S.skill = S.skill === 'hard' ? 'normal' : 'hard'; save(); render(); return; }
+  if (a === 'coachuse') { const tip = S.coachSug; if (tip && tip.cards) { S.sel = new Set(tip.cards); S.err = ''; render(); } return; }
   if (a === 'close') { S.modal = null; render(); schedule(); }
   else if (a === 'rules') { S.modal = 'rules'; render(); }
   else if (a === 'history') { S.modal = 'history'; render(); }
@@ -731,8 +966,8 @@ function modalAct(a) {
 
 function start(snap) {
   const saved = (snap && snap.G) ? snap : load();
-  if (saved) { S.G = saved.G; S.speed = saved.speed || 'normal'; if (S.G.burier === undefined) S.G.burier = S.G.dealer; if (S.G.chaodi === undefined) S.G.chaodi = false; }
-  else { S.G = T.newGame(); S.modal = 'rules'; }
+  if (saved) { S.G = saved.G; S.speed = saved.speed || 'normal'; S.skill = saved.skill || 'hard'; S.coach = !!saved.coach; if (S.G.burier === undefined) S.G.burier = S.G.dealer; if (S.G.chaodi === undefined) S.G.chaodi = false; }
+  else { S.G = T.newGame(); S.modal = 'welcome'; S.coach = true; }
   render(); schedule();
 }
 if (window.claude && window.claude.hot && window.claude.hot.ready) window.claude.hot.ready(start);

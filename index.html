@@ -151,6 +151,29 @@ header { display: flex; align-items: center; gap: 10px; padding: 8px 14px 6px; }
 #hand .card.sel { transform: translateY(-15px); box-shadow: 0 0 0 2px var(--gold), 0 6px 12px rgba(0,0,0,.35); }
 
 /* toast + modals */
+.coach { background: rgba(6, 26, 22, .94); border: 1px solid rgba(217,168,78,.5); border-radius: 14px; padding: 10px 12px; display: flex; flex-direction: column; gap: 8px; }
+.coach[hidden] { display: none; }
+.coach .ch { display: flex; align-items: center; gap: 8px; font-size: 11.5px; letter-spacing: .1em; text-transform: uppercase; color: var(--gold); }
+.coach .ch .prog { margin-left: auto; letter-spacing: 0; text-transform: none; color: var(--mist); font-size: 12px; }
+.coach .cb { font-size: 14.5px; line-height: 1.55; color: var(--ivory); }
+.coach .cb b { color: var(--gold); font-weight: 600; }
+.coach .cb .err { color: #f2a08f; display: block; margin-top: 4px; }
+.coach .ca { display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
+.coach .ca .btn { min-height: 36px; padding: 7px 12px; }
+.coach .ca .ghost { background: transparent; border-color: transparent; color: var(--mist); font-weight: 500; margin-right: auto; }
+.tok { display: inline-block; background: var(--ivory); color: var(--ink); border-radius: 4px; padding: 0 5px; margin: 1px 2px; font-family: var(--idx); font-weight: 700; font-size: 15px; line-height: 1.35; white-space: nowrap; }
+.tok.red { color: var(--cinnabar); }
+.tok.tr { box-shadow: inset 0 -3px 0 var(--gold); }
+.inl { display: inline-flex; vertical-align: -11px; padding-left: 12px; margin: 0 2px; }
+.inl .card.mini { --cw: 25px; --ch: 35px; --ov: -11px; padding: 1px 0 0 2px; border-radius: 3px; }
+.inl .card.mini .r { font-size: 12px; } .inl .card.mini .s { font-size: 10px; }
+.sug { display: inline-flex; padding-left: 14px; vertical-align: middle; }
+#hand .card.glow { box-shadow: 0 0 0 2px var(--gold), 0 0 16px rgba(217,168,78,.7); }
+.lesson-list { display: flex; flex-direction: column; gap: 8px; margin-top: 12px; }
+.lesson-list .btn { display: flex; justify-content: space-between; text-align: left; gap: 8px; }
+.lesson-list .btn .ok { color: var(--gold); }
+.welcome-acts { display: flex; flex-direction: column; gap: 8px; margin-top: 16px; }
+.welcome-acts .btn { min-height: 48px; font-size: 15px; }
 #toast { position: fixed; left: 50%; top: calc(12px + env(safe-area-inset-top)); transform: translateX(-50%); z-index: 30; display: flex; flex-direction: column; gap: 6px; align-items: center; pointer-events: none; }
 .toast { background: var(--ink); color: var(--ivory); border: 1px solid var(--line); padding: 8px 14px; border-radius: 999px; font-size: 14px; box-shadow: 0 6px 18px rgba(0,0,0,.4); animation: tin .25s ease-out; }
 @keyframes tin { from { opacity: 0; transform: translateY(-6px); } }
@@ -205,6 +228,7 @@ header { display: flex; align-items: center; gap: 10px; padding: 8px 14px 6px; }
   #hand { gap: 8px 10px; padding-top: 16px; max-height: 44vh; }
   .btn { padding: 8px 11px; font-size: 13.5px; }
   #status { font-size: 13px; }
+  .coach .cb { font-size: 13.5px; }
 }
 @media (max-width: 420px) {
   header { gap: 4px; padding: 6px 8px 4px; }
@@ -236,6 +260,7 @@ header { display: flex; align-items: center; gap: 10px; padding: 8px 14px 6px; }
     <div class="seat e" id="seat1"></div>
   </main>
   <section id="dock">
+    <div id="coach" class="coach" hidden></div>
     <div id="bar"><div id="status"></div><div class="btns" id="btns"></div></div>
     <div id="hand" aria-label="Your hand"></div>
   </section>
@@ -882,7 +907,7 @@ const AI = {
     }
     return out;
   },
-  lead(G, seat) {
+  lead(G, seat, opts) {
     const x = ctx(G), hand = G.hands[seat];
     const unseen = unseenFor(G, seat);
     const partner = partnerOf(seat);
@@ -897,6 +922,7 @@ const AI = {
     const bySuit = new Map();
     for (const c of hand) { const su = esuit(c, x); if (!bySuit.has(su)) bySuit.set(su, []); bySuit.get(su).push(c); }
     let best = null, bs = -1e9;
+    const all = opts || null;
     for (const [su, Hs] of bySuit) {
       const cands = [];
       for (const w of [3, 2]) for (let k = 2; ; k++) { const u = findUnits(Hs, w, k, x); if (!u.length) break; cands.push(...u); }
@@ -912,7 +938,7 @@ const AI = {
           const u = boss.flatMap((q) => q.cards);
           let s = (su === 'T' ? 60 : 115) + u.length * 8 + (boss.length === comps.length ? 10 : 0) + Math.random() * 3;
           if (u.some((c) => res.has(c.id)) && u.length < hand.length) s -= 60;
-          if (s > bs) { bs = s; best = u; }
+          if (all) all.push({ cards: u, s }); if (s > bs) { bs = s; best = u; }
         }
       }
       for (const u of cands) {
@@ -929,7 +955,7 @@ const AI = {
         }
         if (u.some((q) => res.has(q.id)) && u.length < hand.length) s -= 60; // save it for the last trick
         s += Math.random() * 3;
-        if (s > bs) { bs = s; best = u; }
+        if (all) all.push({ cards: u, s }); if (s > bs) { bs = s; best = u; }
       }
     }
     return best;
@@ -984,6 +1010,151 @@ const AI = {
   play(G, seat) { return G.trick.plays.length ? AI.follow(G, seat) : AI.lead(G, seat); },
 };
 
+
+/* ---------------- Hard computer player: look-ahead over sampled deals ----------------
+   For each sensible move, deal the unseen cards out many ways (consistent with what this
+   player knows), play the hand forward with the regular player logic, and keep the move
+   with the best average result. */
+const now = () => (typeof performance !== 'undefined' ? performance.now() : Date.now());
+const sigCards = (cs) => cs.map(ckey).sort((a, b) => a - b).join('.');
+function dedupe(list) {
+  const seen = new Set(), out = [];
+  for (const cs of list) { if (!cs || !cs.length) continue; const k = sigCards(cs); if (!seen.has(k)) { seen.add(k); out.push(cs); } }
+  return out;
+}
+function followOptions(G, seat) {
+  const x = ctx(G), hand = G.hands[seat], plays = G.trick.plays;
+  const lead = leadDesc(plays[0].cards, x);
+  const res = reserveFor(G, seat, x);
+  const list = [AI.follow(G, seat),
+    constructFollow(hand, lead, x, lowKey(x)), constructFollow(hand, lead, x, pointsKey(x)),
+    constructFollow(hand, lead, x, withRes(lowKey(x), res)), constructFollow(hand, lead, x, withRes(pointsKey(x), res)),
+    constructFollow(hand, lead, x, (c) => -ov(c, x) - (isTrump(c, x) ? 0 : 0))];
+  list.push(...winCandidates(G, seat).slice(0, 6));
+  const Hs = hand.filter((c) => esuit(c, x) === lead.suit);
+  if (!lead.throw && lead.k === 1) {
+    const pool = Hs.length >= lead.N ? Hs : (Hs.length === 0 ? hand : null);
+    if (pool) for (const u of findUnits(pool, lead.w, 1, x)) list.push(u);
+  }
+  return dedupe(list).filter((u) => u.length === lead.N && validateFollow(u, hand, lead, x).ok);
+}
+function leadOptions(G, seat, max) {
+  const all = [];
+  const best = AI.lead(G, seat, all);
+  all.sort((a, b) => b.s - a.s);
+  return dedupe([best, ...all.map((o) => o.cards)]).slice(0, max);
+}
+function sampleWorld(G, seat, x) {
+  const mine = new Set(G.hands[seat].map((c) => c.id));
+  const gone = new Set();
+  for (const p of G.playedBy || []) for (const c of p) gone.add(c.id);
+  if (seat === G.burier) for (const c of G.buried) gone.add(c.id);
+  const pool = G.deck.filter((c) => !mine.has(c.id) && !gone.has(c.id));
+  shuffle(pool);
+  const slots = [0, 1, 2, 3].map((s) => (s === seat ? 0 : G.hands[s].length));
+  const kittySlots = seat === G.burier ? 0 : G.buried.length;
+  const hands = [[], [], [], []], kitty = [];
+  // a declarer still holds the level cards they showed
+  if (G.decl && G.decl.seat !== seat) {
+    const d = G.decl, ds = d.seat;
+    const isShown = (c) => (d.joker ? c.s === 4 && c.r === (d.joker === 'BJ' ? 14 : 13) : c.s === d.suit && c.r === G.level);
+    const playedN = ((G.playedBy || [])[ds] || []).filter(isShown).length;
+    let need = Math.min(d.count - playedN, slots[ds]);
+    for (let i = 0; i < pool.length && need > 0; i++) if (isShown(pool[i])) { hands[ds].push(pool[i]); slots[ds]--; need--; pool.splice(i--, 1); }
+  }
+  const ok = (s, c) => !G.voids[s][suitIdx(esuit(c, x))];
+  const elig = (c) => [0, 1, 2, 3].filter((s) => s !== seat && ok(s, c)).length;
+  pool.sort((a, b) => elig(a) - elig(b));
+  let ks = kittySlots;
+  for (const c of pool) {
+    const seats = [0, 1, 2, 3].filter((s) => slots[s] > 0 && ok(s, c));
+    let cap = seats.reduce((a, s) => a + slots[s], 0) + ks;
+    if (!cap) { const any = [0, 1, 2, 3].filter((s) => slots[s] > 0); if (any.length) { const s = any[0]; hands[s].push(c); slots[s]--; } else { kitty.push(c); ks--; } continue; }
+    let r = Math.random() * cap;
+    let placed = false;
+    for (const s of seats) { if (r < slots[s]) { hands[s].push(c); slots[s]--; placed = true; break; } r -= slots[s]; }
+    if (!placed) { kitty.push(c); ks--; }
+  }
+  return { hands, kitty };
+}
+function cloneForSim(G, seat, world) {
+  return {
+    level: G.level, trump: G.trump, decl: G.decl, dealer: G.dealer, burier: G.burier, levels: G.levels, chaodi: G.chaodi,
+    hands: G.hands.map((h, s) => (s === seat ? h.slice() : world.hands[s])),
+    buried: seat === G.burier ? G.buried : world.kitty,
+    trick: { leader: G.trick.leader, plays: G.trick.plays.slice() },
+    points: G.points, played: G.played.slice(), voids: G.voids.map((v) => v.slice()),
+    playedBy: G.playedBy.map((p) => p.slice()), phase: 'play', deck: G.deck,
+  };
+}
+function simResolve(S) {
+  const x = ctx(S), plays = S.trick.plays;
+  const wi = trickWinner(plays, x), winner = plays[wi].seat;
+  const attackers = team(winner) !== team(S.dealer);
+  if (attackers) S.points += sumPts(plays.flatMap((p) => p.cards));
+  if (S.hands.every((h) => h.length === 0)) {
+    if (attackers) {
+      const ld = leadDesc(plays[0].cards, x);
+      const mult = ld.comps.some((c) => c.k >= 2) ? 8 : 2 * Math.max(...ld.comps.map((c) => c.w));
+      S.points += sumPts(S.buried) * mult;
+    }
+    S.done = true;
+  } else S.trick = { leader: winner, plays: [] };
+  S.tricks = (S.tricks || 0) + 1;
+}
+function attackerValue(p, done) {
+  if (!done) return p;
+  return p + (p >= THRESHOLD ? 40 : 0) + (p >= THRESHOLD + STEP ? 20 : 0) + (p >= THRESHOLD + 2 * STEP ? 20 : 0) - (p < STEP ? 20 : 0) - (p === 0 ? 20 : 0);
+}
+function rollout(S, maxTricks) {
+  let guard = 0;
+  while (!S.done && S.tricks < maxTricks && guard++ < 400) {
+    if (S.trick.plays.length === 4) { simResolve(S); continue; }
+    const s = turnSeat(S);
+    const cards = AI.play(S, s);
+    playCards(S, s, cards);
+  }
+  if (!S.done && S.trick.plays.length === 4) simResolve(S);
+}
+const HARD = {
+  budgetMs: 400,
+  margin: 4, // switch away from the regular choice only if it gains 4+ points on average
+  z: 2,      // ...and that gain is clearly not luck
+  play(G, seat, budget) {
+    const x = ctx(G);
+    const leading = !G.trick.plays.length;
+    const cands = leading ? leadOptions(G, seat, 9) : followOptions(G, seat);
+    if (cands.length <= 1) return cands[0] || AI.play(G, seat);
+    const hand = G.hands[seat];
+    const horizon = 99; // always play the hand out to the end (kitty bonus and thresholds matter)
+    const attTeam = 1 - team(G.dealer);
+    const sign = team(seat) === attTeam ? 1 : -1;
+    // paired comparison against the regular choice (cands[0]) on the same sampled deals
+    const sum = cands.map(() => 0), sq = cands.map(() => 0);
+    let n = 0;
+    const t0 = now(), lim = budget || HARD.budgetMs;
+    while (n < 6 || now() - t0 < lim) {
+      const world = sampleWorld(G, seat, x);
+      const v = cands.map((c) => {
+        const S = cloneForSim(G, seat, world);
+        S.tricks = 0;
+        try { playCards(S, seat, c); rollout(S, horizon); return sign * attackerValue(S.points, !!S.done); }
+        catch (e) { return -1e6; }
+      });
+      for (let i = 1; i < cands.length; i++) { const d = v[i] - v[0]; sum[i] += d; sq[i] += d * d; }
+      n++;
+      if (n >= 400) break;
+    }
+    HARD.last = { n, cands: cands.length };
+    let bi = 0, bm = 0;
+    for (let i = 1; i < cands.length; i++) {
+      const m = sum[i] / n, sd = Math.sqrt(Math.max(0, sq[i] / n - m * m)), se = sd / Math.sqrt(n) + 1e-9;
+      if (m > HARD.margin && m / se > HARD.z && m > bm) { bm = m; bi = i; }
+    }
+    return cands[bi];
+  },
+};
+
 function sortHand(cards, x) {
   const k = (c) => { const su = esuit(c, x); return (su === 'T' ? 4 : su) * 1000 + ov(c, x) * 10 + c.s; };
   return cards.slice().sort((a, b) => k(a) - k(b));
@@ -992,10 +1163,194 @@ function sortHand(cards, x) {
 const API = {
   SUIT_SYM, SUIT_NAME, RANK_TXT, NAMES, NDECKS, KITTY, HAND, DEALT, TOTAL_POINTS, THRESHOLD, STEP,
   makeDeck, shuffle, team, partnerOf, isTrump, esuit, ov, pts, sumPts, ckey, cardText, suitLabel, classify, shapeName,
-  JACK, raise, unseenFor, IDS, findUnits, decompose, leadDesc, throwCheck, validateLead, validateFollow, trickWinner, ctx, newGame, startHand, dealRound, declOptions, declare, declText,
-  finishDeclare, afterDeal, chaodiAct, finishChaodi, bury, turnSeat, leadCls, checkPlay, playCards, resolveTrick, nextHand, AI, constructFollow, sortHand, lowKey, pointsKey,
+  JACK, raise, unseenFor, IDS, isBoss, findUnits, decompose, leadDesc, throwCheck, validateLead, validateFollow, trickWinner, ctx, newGame, startHand, dealRound, declOptions, declare, declText,
+  HARD, followOptions, leadOptions, sampleWorld, finishDeclare, afterDeal, chaodiAct, finishChaodi, bury, turnSeat, leadCls, checkPlay, playCards, resolveTrick, nextHand, AI, constructFollow, sortHand, lowKey, pointsKey,
 };
 if (typeof module !== 'undefined' && module.exports) module.exports = API; else root.TR = API;
+})(this);
+
+</script>
+<script>
+/* Tutorial lessons. Each lesson is a series of steps played on the real table with scripted hands.
+   Step kinds: say (read, then Next), select (tap cards, then Check), play (play a trick), bury (bury 6).
+   [[A♠ K♠]] in text renders as small cards. */
+(function (root) {
+'use strict';
+const T = root.TR || require('./engine.js');
+const SU = { '♠': 0, '♥': 1, '♣': 2, '♦': 3 };
+
+function parse(spec, nextId) {
+  return spec.trim().split(/\s+/).filter(Boolean).map((tok) => {
+    if (tok === 'BJ') return { id: nextId(), s: 4, r: 14 };
+    if (tok === 'SJ') return { id: nextId(), s: 4, r: 13 };
+    const s = SU[tok.slice(-1)], r = T.RANK_TXT.indexOf(tok.slice(0, -1));
+    if (s === undefined || r < 0) throw new Error('bad card ' + tok);
+    return { id: nextId(), s, r };
+  });
+}
+/* the actual cards in `hand` matching a spec like "A♠ A♠ K♠" */
+function pick(hand, spec) {
+  const used = new Set(), out = [];
+  for (const w of parse(spec, () => 0)) {
+    const c = hand.find((q) => !used.has(q.id) && q.s === w.s && q.r === w.r);
+    if (!c) return null;
+    used.add(c.id); out.push(c);
+  }
+  return out;
+}
+function same(cards, hand, spec) {
+  const p = pick(hand, spec);
+  if (!p || p.length !== cards.length) return false;
+  const k = (cs) => cs.map(T.ckey).sort((a, b) => a - b).join();
+  return k(p) === k(cards);
+}
+let nid = 900000;
+function mk(o) {
+  const id = () => nid++;
+  const hands = [0, 1, 2, 3].map((s) => parse(o.hands[s] || '', id));
+  const G = {
+    levels: o.levels || [0, 0], handNo: 1, dealer: o.dealer === undefined ? 1 : o.dealer, nextDealer: null, history: [], winner: null,
+    level: o.level || 0, trump: o.trump === undefined ? 1 : o.trump, decl: null, flipped: null, chaodi: false, cd: null,
+    dealIdx: T.DEALT, dealStart: 0, kitty: [], buried: [], points: o.points || 0, pointCards: [], played: [],
+    playedBy: [[], [], [], []], voids: [0, 1, 2, 3].map(() => [false, false, false, false, false]),
+    trick: { leader: o.leader || 0, plays: [] }, lastTrick: null, result: null, phase: o.phase || 'play', msg: '', hands,
+  };
+  G.burier = G.dealer;
+  if (o.kitty) {
+    const k = parse(o.kitty, id);
+    G.hands[0].push(...k); G.kittyShown = k; G.burier = 0;
+  }
+  G.deck = G.hands.flat();
+  G.tutorial = true;
+  return G;
+}
+
+const filler = {
+  1: '3♠ 4♠ 6♠ 7♣ 8♣ 9♦ J♦ 3♦',
+  2: '8♠ 9♠ 4♣ 5♣ Q♣ 6♦ 7♦ 4♦',
+  3: '10♠ J♠ 3♣ 9♣ 8♦ 10♦ Q♦ 6♥',
+};
+
+const LESSONS = [
+  {
+    title: 'Teams and points',
+    steps: [
+      { kind: 'say', setup: () => mk({ hands: { 0: '3♠ 5♠ K♠ 10♥ 7♣ K♣ 5♦ 10♦', ...filler } }),
+        text: '<b>Welcome!</b> Tractor (拖拉机) is played by two teams of two. You sit at the bottom, and <b>Mei</b> across the table is your partner. <b>Jun</b> and <b>Lin</b> are the other team.' },
+      { kind: 'say', text: 'You play in <b>tricks</b>. One player leads, everyone else plays the same number of cards, and the strongest play wins all of them.' },
+      { kind: 'say', text: 'Only three ranks score points: every 5 is worth 5 [[5♠]], every 10 is worth 10 [[10♦]], and every King is worth 10 [[K♣]]. Your hand has 50 points in it right now. With 3 decks there are 300 points in all.' },
+      { kind: 'say', text: 'Each hand, one team are the <b>dealers</b> and defend. The other team <b>attacks</b>: they need to win tricks holding at least <b>120 points</b>. Right now you and Mei are attacking, and the meter in the top right counts your points.' },
+      { kind: 'say', text: 'Win a hand and your team goes up a <b>level</b>: 2, 3, 4… up to Ace. The chips at the top show each team’s level. The first team to win a hand on Ace wins the game.' },
+    ],
+  },
+  {
+    title: 'Trump cards',
+    steps: [
+      { kind: 'say', setup: () => mk({ hands: { 0: 'A♠ 7♠ 2♣ K♣ 9♦ 6♦ 4♥ Q♥ 2♥ SJ', ...filler } }),
+        text: 'Every hand has a <b>level</b> and a <b>trump suit</b>. The level is the rank the dealers are on. Here it’s <b>2</b>, and trump is <b>hearts ♥</b>: see the red seal in the top left.' },
+      { kind: 'say', text: 'A trump card beats any card of any other suit. The trumps are both jokers, <b>all the 2s</b> in every suit, and all the hearts.' },
+      { kind: 'say', text: 'From high to low: big joker [[BJ]], small joker [[SJ]], the 2 of the trump suit [[2♥]], the other 2s [[2♠ 2♣ 2♦]], then [[A♥ K♥ Q♥]] and on down. In your hand, trumps sit together on the right with a gold bar along the bottom.' },
+      { kind: 'select', text: 'Your turn: tap <b>every trump card</b> in your hand, then tap <b>Check</b>.', hint: 'SJ 2♥ 2♣ Q♥ 4♥',
+        check: (sel, G) => {
+          const x = T.ctx(G);
+          const trumps = G.hands[0].filter((c) => T.isTrump(c, x));
+          const wrong = sel.filter((c) => !T.isTrump(c, x));
+          if (wrong.length) return `${wrong.map(T.cardText).join(', ')} ${wrong.length > 1 ? "aren't" : "isn't"} trump. Only jokers, 2s and hearts are.`;
+          if (sel.length < trumps.length) return `You found ${sel.length} of ${trumps.length}. Remember every 2 is trump, whatever its suit.`;
+          return null;
+        },
+        after: 'Exactly right. The [[2♣]] is trump even though it’s a club, because 2 is the level.' },
+    ],
+  },
+  {
+    title: 'Leading and following',
+    steps: [
+      { kind: 'say', setup: () => mk({ leader: 0, hands: { 0: 'A♠ 8♠ 4♠ K♣ 6♣ 9♦ 3♥', 1: '6♠ J♠ 7♣ 8♦ 4♦ 5♥ 9♥', 2: '10♠ 3♣ Q♦ 7♦ 6♥ 8♥ J♥', 3: '3♠ 9♠ 4♣ 5♣ K♦ 10♥ 7♥' } }),
+        text: 'Whoever <b>leads</b> chooses what to play. Everyone else has to <b>follow suit</b>: play the suit that was led, if they have any of it.' },
+      { kind: 'play', text: 'It’s your lead. An Ace is the highest card in its suit, so lead your [[A♠]].', hint: 'A♠',
+        check: (cards, G) => (same(cards, G.hands[0], 'A♠') ? null : 'For this lesson, lead your A♠.'),
+        script: { 1: '6♠', 2: '10♠', 3: '3♠' },
+        after: 'You won the trick! Mei could see your Ace would win, so she played her [[10♠]]: 10 points for your team. Giving points to a partner who’s winning is a big part of the game.' },
+      { kind: 'play', setup: () => mk({ leader: 1, hands: { 0: 'K♣ 5♣ 3♣ A♦ 7♦ 6♥', 1: '9♣ 4♠ 8♠ 6♦ J♥ 5♥', 2: '4♣ 9♠ Q♠ 3♦ 7♥ 8♥', 3: 'A♣ J♣ 5♠ 10♦ 9♥ K♥' } }),
+        text: 'This time Jun leads. Watch Jun, Mei and Lin play.',
+        turnText: 'Lin’s [[A♣]] is winning and you can’t beat it. You still have to play a club, so play your lowest, [[3♣]], and keep your [[K♣]] and [[5♣]] (15 points) away from them.',
+        hint: '3♣', script: { 1: '9♣', 2: '4♣', 3: 'A♣' },
+        check: (cards, G) => {
+          if (same(cards, G.hands[0], '3♣')) return null;
+          if (cards.length === 1 && cards[0].s === 2) return 'That would hand Lin’s team points. Play your 3♣ instead.';
+          return 'You still have clubs, so you have to play one: try your 3♣.';
+        },
+        after: 'Lin takes the trick, but there are no points in it. Playing low when an opponent is winning matters just as much as winning.' },
+    ],
+  },
+  {
+    title: 'Pairs, triples and tractors',
+    steps: [
+      { kind: 'say', setup: () => mk({ leader: 0, hands: { 0: '7♦ 7♦ 8♦ 8♦ A♣ 4♣ J♠ 6♥ Q♠ Q♠', 1: '3♦ 3♦ 9♦ Q♦ 5♣ 8♠ 9♥ 3♠', 2: '10♦ 10♦ 5♦ 4♦ 6♣ 7♠ 8♥ 9♠', 3: 'K♦ J♦ 6♦ 6♦ 3♣ 10♠ 5♥ 4♠' } }),
+        text: 'Identical cards (same rank <i>and</i> suit) make combinations: a <b>pair</b> [[Q♠ Q♠]], and with 3 decks even a <b>triple</b> [[J♣ J♣ J♣]].' },
+      { kind: 'say', text: 'A <b>tractor</b> is two or more back-to-back pairs (or triples) in one suit, like [[7♦ 7♦ 8♦ 8♦]]. The level rank is skipped, so if the level were 9, [[8♠ 8♠ 10♠ 10♠]] would count too.' },
+      { kind: 'play', text: 'Lead your tractor: select all four diamonds and tap <b>Play</b>.', hint: '7♦ 7♦ 8♦ 8♦',
+        check: (cards, G) => (same(cards, G.hands[0], '7♦ 7♦ 8♦ 8♦') ? null : 'Select the four diamonds: 7♦ 7♦ 8♦ 8♦.'),
+        script: { 1: '3♦ 3♦ 9♦ Q♦', 2: '10♦ 10♦ 5♦ 4♦', 3: 'K♦ J♦ 6♦ 6♦' },
+        after: 'Nobody else had a tractor, so yours won, even over Lin’s [[K♦]]. Everyone had to play 4 diamonds and include any diamond pairs they held. Mei slipped in her 10s and 5: 35 points for your team.' },
+      { kind: 'say', text: 'Your table’s <b>house rule</b>: when someone leads a pair, you never have to break up a three-of-a-kind to match it. You can keep the triple and play two other cards of that suit.' },
+    ],
+  },
+  {
+    title: 'Out of a suit? Trump it',
+    steps: [
+      { kind: 'play', setup: () => mk({ leader: 3, hands: { 0: '6♥ 9♥ A♠ 5♠ 8♦ 9♦', 1: '4♣ 7♣ Q♠ 3♦ 10♥ 7♠', 2: '8♣ 6♣ K♠ J♦ 3♥ 4♠', 3: 'K♣ 9♣ 7♠ 5♦ Q♥ 8♠' } }),
+        text: 'Lin leads first this time. Watch.',
+        turnText: 'Lin led the [[K♣]], worth 10. You have no clubs, so you can play anything, and <b>any trump beats a club</b>. Trump it with your [[6♥]].',
+        hint: '6♥', script: { 3: 'K♣', 1: '4♣', 2: '8♣' },
+        check: (cards, G) => {
+          const x = T.ctx(G);
+          if (cards.length === 1 && T.isTrump(cards[0], x)) return null;
+          return 'That can’t beat the K♣. Play a trump (a heart): your 6♥.';
+        },
+        after: 'Your trump took Lin’s King: 10 points. Running out of a suit lets you trump it, which is why good players keep track of who’s out of what. In a real game the <b>Played</b> button helps.' },
+    ],
+  },
+  {
+    title: 'The kitty',
+    steps: [
+      { kind: 'say', setup: () => mk({ dealer: 0, phase: 'bury', hands: { 0: 'A♠ K♠ 9♠ 6♣ 3♣ 8♦ 7♦ 4♦ Q♥ 5♥ 2♥ SJ', 1: '3♠ 4♠ 6♠ 7♣ 8♣ 9♦ J♦ 3♦ 6♥ 7♥ 8♥ 9♥', 2: '8♠ 9♠ 4♣ 5♣ Q♣ 6♦ 7♦ 4♦ J♥ Q♥ 3♥ 4♥', 3: '10♠ J♠ 3♣ 9♣ 8♦ 10♦ Q♦ 6♥ K♥ A♥ 10♥ 5♥' }, kitty: '3♠ 4♠ 10♣ 5♦ 9♥ J♣' }),
+        text: 'After the deal there are 6 cards left over: the <b>kitty</b>. The dealer picks them up, then buries any 6 cards face down.' },
+      { kind: 'say', text: 'In the first hand, whoever shows a level card to name trump becomes the dealer. After that (your table’s rule), the dealer picks up first, then the kitty goes around the table: anyone can show more level cards to take it and bury 6 of their own.' },
+      { kind: 'bury', text: 'You’re the dealer and just picked up the 6 cards with gold dots. Choose 6 cards to bury and tap <b>Bury 6</b>. Good choices: low cards with no points, from short suits you’d like to empty.', hint: '3♠ 4♠ 3♣ 6♣ 4♦ 7♦',
+        after: (G) => {
+          const p = T.sumPts(G.buried);
+          return p
+            ? `You buried ${p} points. If the attackers win the very last trick, they score the kitty’s points ×2 or more, so dealers usually avoid burying 5s, 10s and Kings.`
+            : 'Nice: no points buried. If the attackers win the very last trick, they score whatever points are in the kitty ×2 or more.';
+        } },
+    ],
+  },
+  {
+    title: 'Throwing a whole suit',
+    steps: [
+      { kind: 'say', setup: () => mk({ leader: 0, hands: { 0: 'A♠ A♠ K♠ Q♠ 7♦ 4♥ 6♣', 1: '9♠ 3♠ 5♠ 8♣ J♦ 6♥ 4♣', 2: '10♠ J♠ 6♠ 7♠ 9♦ Q♣ 5♥', 3: '4♠ 8♠ 3♦ K♦ 7♣ 10♥ 9♣' } }),
+        text: 'Sometimes you know nobody can beat your cards in a suit, for example after watching the higher cards get played. Then you can <b>throw</b> (甩牌): lead several combinations of one suit at once.' },
+      { kind: 'play', text: 'No one else holds an A♠ or K♠ here. Select all four spades [[A♠ A♠ K♠ Q♠]] and tap <b>Throw 4</b>.', hint: 'A♠ A♠ K♠ Q♠',
+        check: (cards, G) => (same(cards, G.hands[0], 'A♠ A♠ K♠ Q♠') ? null : 'Select all four spades: A♠ A♠ K♠ Q♠.'),
+        after: 'All four went through together. If anyone could have beaten even one piece, the throw would fail and you’d play only the smallest piece they could beat.' },
+    ],
+  },
+  {
+    title: 'Scoring the hand',
+    steps: [
+      { kind: 'say', setup: () => mk({ hands: { 0: '5♠ 10♠ K♠ 5♥ J♣ J♣ 9♦', ...filler } }),
+        text: 'At the end of a hand the attackers add up their points. <b>120 or more</b> takes the deal, and they also go up a level at 180, 240 and 300.' },
+      { kind: 'say', text: 'If they fall short, the dealers go up: 1 level for 60–115, 2 levels for 5–55, and 3 levels for a shutout.' },
+      { kind: 'say', text: '<b>Last-trick bonus:</b> if the attackers win the very last trick, the kitty’s points count ×2 for a single, ×4 for a pair, ×6 for a triple and ×8 for a tractor. Strong players save trumps for the end.' },
+      { kind: 'say', text: '<b>Your table’s Jack rules:</b> no team can skip J or A; you stop there and have to play it. And if the point team is on J, misses 120, and the dealers win the last trick with Jacks [[J♣ J♣]], the point team drops all the way back to 2.' },
+      { kind: 'say', final: true, text: 'That’s the whole game! <b>Coach tips</b> are on for your next game: on each turn the coach suggests a play and explains why. You can turn them off in the Menu.' },
+    ],
+  },
+];
+
+const API = { LESSONS, mk, pick, same, parse };
+if (typeof module !== 'undefined' && module.exports) module.exports = API; else root.TUT = API;
 })(this);
 
 </script>
@@ -1007,16 +1362,20 @@ const $ = (id) => document.getElementById(id);
 const SAVE_KEY = 'tractor3.save.v1';
 const SEAT_POS = ['s', 'e', 'n', 'w'];
 const GLYPH = ['你', '俊', '梅', '林'];
-const S = { G: null, sel: new Set(), speed: 'normal', showLast: false, err: '', timer: null, lastPlusAt: 0, plus: 0, stampTrump: false, modal: null, lastDropKey: '' };
+const TU = window.TUT;
+const LESSON_KEY = 'tractor3.lessons.v1';
+const S = { tut: null, coach: false, skill: 'hard', coachKey: '', coachSug: null, G: null, sel: new Set(), speed: 'normal', showLast: false, err: '', timer: null, lastPlusAt: 0, plus: 0, stampTrump: false, modal: null, lastDropKey: '' };
 
 const delay = () => (S.speed === 'fast' ? 330 : 750);
 const pauseTrick = () => (S.speed === 'fast' ? 900 : 1500);
 const DEAL_MS = 85;
 const stepDelay = () => (S.speed === 'fast' ? 850 : 1700);
 
-function save() { try { localStorage.setItem(SAVE_KEY, JSON.stringify({ G: S.G, speed: S.speed })); } catch (e) {} }
+function save() { try { localStorage.setItem(SAVE_KEY, JSON.stringify({ G: S.tut ? S.tut.mainG : S.G, speed: S.speed, skill: S.skill, coach: S.coach })); } catch (e) {} }
+function lessonsDone() { try { return JSON.parse(localStorage.getItem(LESSON_KEY) || '[]'); } catch (e) { return []; } }
+function markLesson(i) { try { const d = lessonsDone(); if (!d.includes(i)) d.push(i); localStorage.setItem(LESSON_KEY, JSON.stringify(d)); } catch (e) {} }
 function load() { try { const v = JSON.parse(localStorage.getItem(SAVE_KEY) || 'null'); return v && v.G ? v : null; } catch (e) { return null; } }
-if (window.claude && window.claude.hot && window.claude.hot.snapshot) window.claude.hot.snapshot(() => ({ G: S.G, speed: S.speed }));
+if (window.claude && window.claude.hot && window.claude.hot.snapshot) window.claude.hot.snapshot(() => ({ G: S.tut ? S.tut.mainG : S.G, speed: S.speed, skill: S.skill, coach: S.coach }));
 
 function toast(msg, ms = 2600) {
   const el = document.createElement('div'); el.className = 'toast'; el.textContent = msg;
@@ -1102,6 +1461,7 @@ function render() {
   renderCenter(G, x);
   renderHand(G, x);
   renderBar(G, x);
+  renderCoach(G, x);
   $('btnLast').classList.toggle('on', S.showLast);
   $('btnLast').setAttribute('aria-pressed', String(S.showLast));
   $('btnLast').disabled = !G.lastTrick;
@@ -1166,7 +1526,8 @@ function renderHand(G, x) {
     if (k !== curKey) { cur = []; groups.push(cur); curKey = k; }
     cur.push(c);
   }
-  $('hand').innerHTML = groups.map((g) => `<div class="grp">${g.map((c) => cardHTML(c, x, (S.sel.has(c.id) ? 'sel' : '') + (kit && kit.has(c.id) ? ' kit' : ''))).join('')}</div>`).join('');
+  const glow = tutGlow(G);
+  $('hand').innerHTML = groups.map((g) => `<div class="grp">${g.map((c) => cardHTML(c, x, (S.sel.has(c.id) ? 'sel' : '') + (kit && kit.has(c.id) ? ' kit' : '') + (glow.has(c.id) && !S.sel.has(c.id) ? ' glow' : ''))).join('')}</div>`).join('');
 }
 
 function myTurn(G) { return G.phase === 'play' && G.trick.plays.length < 4 && T.turnSeat(G) === 0; }
@@ -1174,6 +1535,8 @@ function selCards(G) { return G.hands[0].filter((c) => S.sel.has(c.id)); }
 
 function renderBar(G, x) {
   let st = '', bt = '';
+  const tst = tutStep();
+  if (tst && (S.tut.done || tst.kind === 'say' || tst.kind === 'select')) { $('status').innerHTML = ''; $('btns').innerHTML = ''; return; }
   if (G.phase === 'deal' && G.chaodi) {
     st = `Dealing… <strong>${nm(G.dealer)} deals</strong> and picks up the kitty first. Then it goes around the table: show more ${rankTxt(G.level)}s or jokers to take it.`;
   } else if (G.phase === 'deal') {
@@ -1227,12 +1590,16 @@ function renderModal() {
   const root = $('modalRoot');
   const G = S.G;
   let m = S.modal;
-  if (!m && (G.phase === 'handEnd' || G.phase === 'gameOver') && !S.resultDismissed) m = 'result';
+  if (!m && !S.tut && (G.phase === 'handEnd' || G.phase === 'gameOver') && !S.resultDismissed) m = 'result';
   if (!m) { root.innerHTML = ''; return; }
   let h = '';
   if (m === 'rules') h = rulesHTML();
   else if (m === 'menu') h = `<h2>Menu</h2><div class="menu-list">
+      ${S.tut ? '<button class="btn" type="button" data-act="tutexit">Leave the lessons and go back to your game</button>' : ''}
+      <button class="btn" type="button" data-act="learn">Learn to play (${TU.LESSONS.length} short lessons)</button>
       <button class="btn" type="button" data-act="rules">How to play &amp; house rules</button>
+      <button class="btn" type="button" data-act="coach">Coach tips: ${S.coach ? 'On' : 'Off'} (tap to change)</button>
+      <button class="btn" type="button" data-act="skill">Computer skill: ${S.skill === 'hard' ? 'Hard' : 'Normal'} (tap to change)</button>
       <button class="btn" type="button" data-act="speed">Computer speed: ${S.speed === 'fast' ? 'Fast' : 'Normal'} (tap to change)</button>
       <button class="btn" type="button" data-act="history">Score history</button>
       <button class="btn" type="button" data-act="new">Start a new game</button></div>
@@ -1240,8 +1607,19 @@ function renderModal() {
   else if (m === 'confirmNew') h = `<h2>Start over?</h2><p>This ends the current game. Levels go back to 2 for both teams.</p><div class="acts"><button class="btn" type="button" data-act="close">Keep playing</button><button class="btn primary" type="button" data-act="newyes">New game</button></div>`;
   else if (m === 'history') h = historyHTML(G);
   else if (m === 'played') h = playedHTML(G);
+  else if (m === 'learn') h = learnHTML();
+  else if (m === 'welcome') h = `<h2>Tractor 拖拉机</h2><p>A card game for two teams of two, played here with three decks. You and your partner Mei play against Jun and Lin.</p>
+      <div class="welcome-acts"><button class="btn primary" type="button" data-act="lesson:0">I'm new: teach me (about 5 minutes)</button>
+      <button class="btn" type="button" data-act="close">I know how to play: deal me in</button></div>
+      <p style="margin-top:14px;font-size:13px;color:var(--mist)">You can open the lessons, the rules and coach tips from the Menu at any time.</p>`;
   else if (m === 'result') h = resultHTML(G);
   root.innerHTML = `<div class="modal" role="dialog" aria-modal="true"><div class="sheet">${h}</div></div>`;
+}
+function learnHTML() {
+  const done = lessonsDone();
+  return `<h2>Learn to play</h2><p>Short lessons on the real table with practice hands. Your game is saved while you learn.</p>
+    <div class="lesson-list">${TU.LESSONS.map((L, i) => `<button class="btn" type="button" data-act="lesson:${i}"><span>${i + 1}. ${L.title}</span><span class="ok">${done.includes(i) ? '✓ done' : ''}</span></button>`).join('')}</div>
+    <div class="acts"><button class="btn primary" type="button" data-act="close">Close</button></div>`;
 }
 function playedHTML(G) {
   const x = T.ctx(G);
@@ -1296,6 +1674,7 @@ function resultHTML(G) {
 function rulesHTML() {
   return `<h2>Tractor 拖拉机</h2>
   <p>You and Mei (across from you) play against Jun and Lin. Each hand, one team deals and defends; the other team attacks and tries to capture points. Teams climb from 2 to Ace.</p>
+  <p><button class="btn" type="button" data-act="learn">Prefer to learn by playing? Open the lessons</button></p>
   <h3>Your table's 3-deck rules</h3>
   <ul><li>Three full decks with jokers: 162 cards. Everyone gets 39; the last 6 are the kitty.</li>
   <li>While dealing, show a card of the current level (the "wild" level card) to make its suit trump. Two or three of the same level card overcall one. Two or more of the same joker overcall a suit and make it no-trump.</li>
@@ -1325,6 +1704,168 @@ function rulesHTML() {
   <div class="acts"><button class="btn primary" type="button" data-act="close">Got it</button></div>`;
 }
 
+/* ---------------- tutorial + coach ---------------- */
+function tutStep() { return S.tut && S.tut.si >= 0 ? TU.LESSONS[S.tut.li].steps[S.tut.si] : null; }
+function richText(str) {
+  const x = T.ctx(S.G);
+  const tok = (c) => {
+    const red = c.s === 1 || c.s === 3 || (c.s === 4 && c.r === 14);
+    const tr = x.trump !== -2 && T.isTrump(c, x);
+    const label = c.s === 4 ? (c.r === 14 ? '大王' : '小王') : rankTxt(c.r) + T.SUIT_SYM[c.s];
+    return `<span class="tok${red ? ' red' : ''}${tr ? ' tr' : ''}">${label}</span>`;
+  };
+  return str.replace(/\[\[(.+?)\]\]/g, (m, spec) => { let i = -1; return TU.parse(spec, () => i--).map(tok).join(''); });
+}
+function tutGlow(G) {
+  const st = tutStep();
+  if (!st || S.tut.done || !st.hint || st.kind === 'say') return new Set();
+  if (st.kind === 'play' && !myTurn(G)) return new Set();
+  const p = TU.pick(G.hands[0], st.hint);
+  return new Set(p ? p.map((c) => c.id) : []);
+}
+function tutStart(li) {
+  S.tut = { mainG: S.tut ? S.tut.mainG : S.G, li, si: -1, done: false, fb: '' };
+  S.modal = null; S.showLast = false;
+  clearTimeout(S.timer);
+  tutNext();
+}
+function tutNext() {
+  const t = S.tut;
+  let L = TU.LESSONS[t.li];
+  if (t.si >= 0 && t.si === L.steps.length - 1) {
+    markLesson(t.li);
+    if (L.steps[t.si].final || t.li === TU.LESSONS.length - 1) return tutFinish();
+    t.li++; t.si = -1; L = TU.LESSONS[t.li];
+  }
+  t.si++;
+  const st = L.steps[t.si];
+  t.done = false; t.fb = ''; S.err = ''; S.sel.clear(); S.showLast = false;
+  clearTimeout(S.timer);
+  if (st.setup) { S.G = st.setup(); S.stampTrump = true; }
+  render(); schedule();
+}
+function tutExit() {
+  clearTimeout(S.timer);
+  S.G = S.tut.mainG; S.tut = null; S.sel.clear(); S.err = ''; S.showLast = false;
+  render(); schedule();
+}
+function tutFinish() { S.coach = true; tutExit(); save(); toast('Coach tips are on. Have fun!'); }
+function tutComplete(st) {
+  S.tut.done = true;
+  S.tut.fb = typeof st.after === 'function' ? st.after(S.G) : (st.after || '');
+  S.err = ''; S.sel.clear();
+  render();
+}
+function tutSchedule() {
+  const G = S.G, st = tutStep();
+  if (!st || S.tut.done || st.kind !== 'play' || G.phase !== 'play') return;
+  if (G.trick.plays.length === 4) {
+    S.timer = setTimeout(() => {
+      const before = G.points;
+      T.resolveTrick(G);
+      if (G.points > before) { S.plus = G.points - before; S.lastPlusAt = Date.now(); }
+      tutComplete(st);
+    }, pauseTrick());
+    return;
+  }
+  const s = T.turnSeat(G);
+  if (s === 0) return;
+  S.timer = setTimeout(() => {
+    const cards = (st.script && st.script[s] && TU.pick(G.hands[s], st.script[s])) || T.AI.play(G, s);
+    T.playCards(G, s, cards);
+    render(); tutSchedule();
+  }, delay());
+}
+
+function suitWord(su) { return su === 'T' ? 'trump' : T.SUIT_NAME[su]; }
+/* Plain-language reason for a suggested play */
+function explainPlay(G, cards) {
+  const x = T.ctx(G), plays = G.trick.plays;
+  const unseen = T.unseenFor(G, 0);
+  if (!plays.length) {
+    const d = T.leadDesc(cards, x);
+    const su = suitWord(d.suit);
+    if (d.throw) return `Throw these together: nobody can beat any piece of them, so they all win at once.`;
+    const shape = d.k === 1 && d.w === 1 ? 'card' : T.shapeName(d);
+    const boss = T.isBoss(cards, x, unseen);
+    if (d.suit !== 'T' && boss) return `Nobody can beat this ${shape}: it's the highest ${su.replace(/s$/, '')}${shape === 'card' ? '' : ' ' + shape} still out. Cash it while you can${T.sumPts(cards) ? ', points and all' : ''}.`;
+    if (d.suit === 'T') return boss ? `Leading your top trump pulls trumps out of the other hands, which makes your other suits safer later.` : `Leading trump draws out the other players' trumps.`;
+    if (G.voids[2][d.suit]) return `Mei is out of ${su}, so she can trump this and win it for your team.`;
+    if (T.sumPts(cards) === 0) return `Lead something cheap that you don't mind losing, and keep your strong cards for later.`;
+    return `A safe lead from ${su}: it gives away as little as possible.`;
+  }
+  const lead = T.leadCls(G);
+  const bi = T.trickWinner(plays, x), bestSeat = plays[bi].seat;
+  const sim = plays.concat([{ seat: 0, cards }]);
+  const wins = T.trickWinner(sim, x) === sim.length - 1;
+  const tp = T.sumPts(plays.flatMap((p) => p.cards)), mine = T.sumPts(cards);
+  const last = G.hands[0].length === lead.N;
+  const su = suitWord(lead.suit);
+  const Hs = G.hands[0].filter((c) => T.esuit(c, x) === lead.suit);
+  const forced = Hs.length > 0 && Hs.length <= lead.N ? ` You only have ${Hs.length} ${su} left, so ${Hs.length === lead.N ? 'these are' : 'all of them go in'}.` : '';
+  if (wins) {
+    const ruff = lead.suit !== 'T' && cards.every((c) => T.isTrump(c, x));
+    let why = ruff ? `You're out of ${su}, so trump it and win` : `This beats ${bestSeat === 2 ? 'Mei' : nm(bestSeat)}'s cards and wins the trick`;
+    why += tp + mine ? ` (${tp + mine} points).` : '.';
+    if (last) why += ' The last trick decides the kitty bonus, so it\'s worth winning.';
+    return why + forced;
+  }
+  if (bestSeat === 2) return (mine ? `Mei is winning this trick, so give her your points (+${mine}).` : `Mei is winning, so play low and save your good cards.`) + forced;
+  return `${nm(bestSeat)} is winning and you can't beat it cheaply, so play low and keep points away from them.` + (mine ? ` (You have to give up ${mine} here.)` : '') + forced;
+}
+function coachTip(G, x) {
+  const key = [G.handNo, G.phase, G.played.length, G.trick ? G.trick.plays.length : -1, G.cd ? G.cd.log.length : -1, G.decl ? G.decl.str : 0, G.dealIdx >= T.DEALT].join('|');
+  if (S.coachKey === key) return S.coachSug;
+  S.coachKey = key;
+  let tip = null;
+  const L = rankTxt(G.level);
+  if (G.phase === 'deal' && !G.chaodi) {
+    const opts = T.declOptions(G, 0).filter((o) => !o.joker);
+    if (opts.length) {
+      let best = opts[0], br = -1;
+      for (const o of opts) { const r = T.AI.declRatio(G, 0, o); if (r > br) { br = r; best = o; } }
+      const n = Math.round(br * G.hands[0].length);
+      tip = { text: `You hold a ${L}, the level card. Showing it makes its suit trump${G.dealer === null ? ' and, this first hand, makes you the dealer' : ''}. Your best choice is ${T.SUIT_SYM[best.suit]}: you'd have ${n} trumps. ${G.decl ? 'You need more copies than the current call to beat it.' : 'Declare once you have a decent number of that suit.'}` };
+    } else tip = { text: `Watch for a ${L} in your hand. Showing one names its suit as trump. Pick the suit where you hold the most cards.` };
+  } else if (G.phase === 'bury' && G.burier === 0) {
+    tip = { text: `Bury 6 cards you won't need: low cards with no points, ideally emptying a short suit so you can trump it later. The attackers score buried points ×2 or more if they win the last trick.`, cards: T.AI.bury(G), label: 'Pick 6 for me' };
+  } else if (G.phase === 'chaodi' && G.cd.turn === 0) {
+    const o = T.AI.chaodi(G, 0), opts = T.declOptions(G, 0);
+    if (o) tip = { text: `Taking the kitty with ${T.declText(o)} would make ${T.SUIT_NAME[o.suit]} trump, and you'd hold a lot of them. Worth it.` };
+    else if (!opts.length) tip = { text: `You can't beat ${G.decl ? T.declText(G.decl) : 'the current call'}, so pass.` };
+    else if (G.decl && T.team(G.cd.holder) === 0) tip = { text: `${G.cd.holder === 2 ? 'Mei' : 'You'} already ${G.cd.holder === 2 ? 'holds' : 'hold'} the kitty for your team. Pass.` };
+    else tip = { text: `You could take it, but your hand isn't strong enough in another suit to be worth changing trump. Pass.` };
+  } else if (myTurn(G)) {
+    const cards = T.AI.play(G, 0);
+    tip = { text: explainPlay(G, cards), cards: cards.map((c) => c.id), show: cards, label: 'Use this' };
+  }
+  S.coachSug = tip;
+  return tip;
+}
+function renderCoach(G, x) {
+  const el = $('coach');
+  const st = tutStep();
+  if (st) {
+    const L = TU.LESSONS[S.tut.li];
+    let body = S.tut.done ? S.tut.fb : (st.turnText && myTurn(G) ? st.turnText : st.text);
+    if (S.err && !S.tut.done) body += `<span class="err">${S.err}</span>`;
+    const lastStep = S.tut.si === L.steps.length - 1;
+    const canNext = S.tut.done || st.kind === 'say';
+    let acts = `<button class="btn ghost" type="button" data-act="tutexit">Exit lessons</button>`;
+    if (!S.tut.done && st.hint && st.kind !== 'say') acts += `<button class="btn" type="button" data-act="tutshow">Show me</button>`;
+    if (!S.tut.done && st.kind === 'select') acts += `<button class="btn" type="button" data-act="tutclear">Clear</button><button class="btn primary" type="button" data-act="tutcheck">Check</button>`;
+    if (canNext) acts += `<button class="btn primary" type="button" data-act="tutnext">${st.final ? 'Play a coached game' : lastStep ? (S.tut.li === TU.LESSONS.length - 1 ? 'Finish' : 'Next lesson') : 'Next'}</button>`;
+    el.innerHTML = `<div class="ch">Lesson ${S.tut.li + 1} of ${TU.LESSONS.length} · ${L.title}<span class="prog">${S.tut.si + 1}/${L.steps.length}</span></div><div class="cb">${richText(body)}</div><div class="ca">${acts}</div>`;
+    el.hidden = false;
+    return;
+  }
+  const tip = S.coach ? coachTip(G, x) : null;
+  if (!tip) { el.hidden = true; el.innerHTML = ''; return; }
+  const sug = tip.show ? `<span class="sug">${T.sortHand(tip.show, x).map((c) => cardHTML(c, x, 'mini')).join('')}</span>` : '';
+  el.innerHTML = `<div class="ch">Coach${sug ? ' suggests' : ''}${sug}</div><div class="cb">${tip.text}</div><div class="ca"><button class="btn ghost" type="button" data-act="coach">Turn tips off</button>${tip.cards ? `<button class="btn primary" type="button" data-act="coachuse">${tip.label}</button>` : ''}</div>`;
+  el.hidden = false;
+}
+
 /* ---------------- flow ---------------- */
 function commit() { save(); render(); schedule(); }
 function npcDeclareRound(final) {
@@ -1342,6 +1883,7 @@ function npcDeclareRound(final) {
 function schedule() {
   clearTimeout(S.timer);
   const G = S.G; if (!G || S.modal) return;
+  if (S.tut) { tutSchedule(); return; }
   if (G.phase === 'deal') {
     if (G.dealIdx < T.DEALT) S.timer = setTimeout(() => { T.dealRound(G); if (!G.chaodi) npcDeclareRound(false); commit(); }, DEAL_MS);
     else if (G.chaodi) S.timer = setTimeout(() => { T.afterDeal(G); S.sel.clear(); commit(); }, stepDelay());
@@ -1380,13 +1922,14 @@ function schedule() {
       return;
     }
     const s = T.turnSeat(G);
+    const hard = S.skill === 'hard';
     if (s !== 0) S.timer = setTimeout(() => {
-      const cards = T.AI.play(G, s);
+      const cards = hard ? T.HARD.play(G, s, S.speed === 'fast' ? 250 : 400) : T.AI.play(G, s);
       const isThrow = !G.trick.plays.length && !T.classify(cards, T.ctx(G));
       T.playCards(G, s, cards); S.showLast = false;
       if (isThrow && !G.throwFail) toast(`${nm(s)} throws ${cards.length} cards nobody can beat`);
       throwNote(); commit();
-    }, delay());
+    }, hard ? Math.max(80, delay() - 400) : delay());
   }
 }
 
@@ -1423,7 +1966,9 @@ document.addEventListener('click', (e) => {
   const G = S.G;
   const card = e.target.closest('#hand .card');
   if (card) {
-    if (G.phase === 'bury' && G.burier === 0 || myTurn(G)) {
+    const tst = tutStep();
+    if (tst && (S.tut.done || tst.kind === 'say')) return;
+    if (G.phase === 'bury' && G.burier === 0 || myTurn(G) || (tst && tst.kind === 'select')) {
       const id = +card.dataset.id;
       if (S.sel.has(id)) S.sel.delete(id); else {
         if (G.phase === 'bury' && S.sel.size >= 6) { S.err = ''; toast('You already picked 6. Tap one to unpick it.'); return; }
@@ -1449,8 +1994,13 @@ document.addEventListener('click', (e) => {
   switch (b.id) {
     case 'bStart': startHandClicked(); break;
     case 'bPass': if (G.phase === 'chaodi' && G.cd.turn === 0) { T.chaodiAct(G, 0, null); afterChaodiStep(); commit(); } break;
-    case 'bBury': if (S.sel.size === 6) { T.bury(G, [...S.sel]); S.sel.clear(); if (!G.chaodi) toast('Kitty buried. You lead.'); commit(); } break;
+    case 'bBury': if (S.sel.size === 6) {
+      T.bury(G, [...S.sel]); S.sel.clear();
+      if (S.tut) { tutComplete(tutStep()); break; }
+      if (!G.chaodi) toast('Kitty buried. You lead.'); commit();
+    } break;
     case 'bHint':
+      if (S.tut) { modalAct('tutshow'); break; }
       if (G.phase === 'bury') { S.sel = new Set(T.AI.bury(G)); render(); }
       else if (myTurn(G)) { S.sel = new Set(T.AI.play(G, 0).map((c) => c.id)); S.err = ''; render(); }
       break;
@@ -1458,6 +2008,8 @@ document.addEventListener('click', (e) => {
     case 'bPlay': {
       const cards = selCards(G); const v = T.checkPlay(G, 0, cards);
       if (!v.ok) { S.err = v.msg; render(); break; }
+      const tst = tutStep();
+      if (tst && tst.check) { const m = tst.check(cards, G); if (m) { S.err = m; render(); break; } }
       T.playCards(G, 0, cards); S.sel.clear(); S.err = ''; S.showLast = false; throwNote(); commit(); break;
     }
     case 'bResult': S.resultDismissed = false; render(); break;
@@ -1472,6 +2024,16 @@ document.addEventListener('keydown', (e) => {
 });
 function modalAct(a) {
   const G = S.G;
+  if (a.startsWith('lesson:')) return tutStart(+a.slice(7));
+  if (a === 'learn') { S.modal = 'learn'; render(); return; }
+  if (a === 'tutexit') { S.modal = null; return tutExit(); }
+  if (a === 'tutnext') return tutNext();
+  if (a === 'tutshow') { const st = tutStep(); const p = st && st.hint && TU.pick(G.hands[0], st.hint); if (p) { S.sel = new Set(p.map((c) => c.id)); S.err = ''; render(); } return; }
+  if (a === 'tutclear') { S.sel.clear(); S.err = ''; render(); return; }
+  if (a === 'tutcheck') { const st = tutStep(); const m = st.check(selCards(G), G); if (m) { S.err = m; render(); } else tutComplete(st); return; }
+  if (a === 'coach') { S.coach = !S.coach; S.coachKey = ''; save(); render(); return; }
+  if (a === 'skill') { S.skill = S.skill === 'hard' ? 'normal' : 'hard'; save(); render(); return; }
+  if (a === 'coachuse') { const tip = S.coachSug; if (tip && tip.cards) { S.sel = new Set(tip.cards); S.err = ''; render(); } return; }
   if (a === 'close') { S.modal = null; render(); schedule(); }
   else if (a === 'rules') { S.modal = 'rules'; render(); }
   else if (a === 'history') { S.modal = 'history'; render(); }
@@ -1484,8 +2046,8 @@ function modalAct(a) {
 
 function start(snap) {
   const saved = (snap && snap.G) ? snap : load();
-  if (saved) { S.G = saved.G; S.speed = saved.speed || 'normal'; if (S.G.burier === undefined) S.G.burier = S.G.dealer; if (S.G.chaodi === undefined) S.G.chaodi = false; }
-  else { S.G = T.newGame(); S.modal = 'rules'; }
+  if (saved) { S.G = saved.G; S.speed = saved.speed || 'normal'; S.skill = saved.skill || 'hard'; S.coach = !!saved.coach; if (S.G.burier === undefined) S.G.burier = S.G.dealer; if (S.G.chaodi === undefined) S.G.chaodi = false; }
+  else { S.G = T.newGame(); S.modal = 'welcome'; S.coach = true; }
   render(); schedule();
 }
 if (window.claude && window.claude.hot && window.claude.hot.ready) window.claude.hot.ready(start);

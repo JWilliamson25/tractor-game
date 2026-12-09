@@ -14,7 +14,12 @@ Tractor (Sheng Ji / 升级) in the browser: one player plus three computer playe
 - Jack rule: point-scoring team on J that misses 120 drops to 2 if the dealers win the last trick with Jacks only.
 - Attackers need 120 of 300 points to take the deal, +1 level per 60 beyond that.
 
+## Learning and difficulty
+- **Learn to play:** 8 short interactive lessons on the real table (Menu → Learn to play). New players are offered them on first visit.
+- **Coach tips:** during a real game, the coach suggests a play each turn and explains why (Menu to turn on/off).
+- **Computer skill:** Hard (default) looks ahead by sampling possible hidden hands and playing each option out to the end of the hand; Normal uses the quicker rule-based player.
+
 ## Files
 - `index.html` is the whole game (built file, served by GitHub Pages).
-- `src/engine.js` holds the rules and computer players; `src/src.html` holds the table UI.
-- Rebuild after edits: `python3 src/build.py`. Run the rules tests: `node src/test.js`.
+- `src/engine.js` holds the rules and computer players; `src/lessons.js` the tutorial; `src/src.html` the table UI.
+- Rebuild after edits: `python3 src/build.py`. Run the tests: `node src/test.js` (rules + simulated games) and `node src/test-lessons.js` (every lesson).
