@@ -422,8 +422,11 @@ function resolveTrick(G) {
   G.trick = { leader: winner, plays: [] };
   return winner;
 }
-/* Levels can't skip J (it must be played) or go past A */
-function raise(level, up) {
+/* 2, J and A must be won as dealers: a team on one of them only moves up by winning
+   a hand while dealing at it. Levels can't jump past J, and stop at A. */
+const MUST_WIN = [0, JACK, 12];
+function raise(level, up, asDealers) {
+  if (!asDealers && MUST_WIN.includes(level)) return level;
   let n = level + up;
   if (level < JACK && n > JACK) n = JACK;
   return Math.min(12, n);
@@ -443,7 +446,7 @@ function endHand(G, lastWinner, lastLead, lastWinCards) {
     const up = p === 0 ? 3 : p < STEP ? 2 : 1;
     R.winTeam = dTeam; R.up = up; R.swap = false;
     if (G.levels[dTeam] === 12) { G.winner = dTeam; }
-    else G.levels[dTeam] = raise(G.levels[dTeam], up);
+    else G.levels[dTeam] = raise(G.levels[dTeam], up, true);
     // Jack rule: point-scoring team sitting on J misses 120 and the dealers take the last trick with Jacks only -> back to 2
     if (G.levels[aTeam] === JACK && team(lastWinner) === dTeam && lastWinCards && lastWinCards.length && lastWinCards.every((c) => c.s !== 4 && c.r === JACK)) {
       G.levels[aTeam] = 0; R.jackDrop = aTeam;
@@ -452,7 +455,9 @@ function endHand(G, lastWinner, lastLead, lastWinCards) {
   } else {
     const up = Math.floor((p - THRESHOLD) / STEP);
     R.winTeam = aTeam; R.up = up; R.swap = true;
-    G.levels[aTeam] = raise(G.levels[aTeam], up);
+    const was = G.levels[aTeam];
+    G.levels[aTeam] = raise(was, up, false);
+    if (up > 0 && G.levels[aTeam] === was) R.mustPlay = was; // stuck on 2/J until they win it dealing
     G.nextDealer = (G.dealer + 1) % 4;
   }
   if (G.winner === null) R.up = Math.max(0, G.levels[R.winTeam] - R.levelBefore[R.winTeam]); // after J/A caps

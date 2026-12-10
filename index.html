@@ -693,8 +693,11 @@ function resolveTrick(G) {
   G.trick = { leader: winner, plays: [] };
   return winner;
 }
-/* Levels can't skip J (it must be played) or go past A */
-function raise(level, up) {
+/* 2, J and A must be won as dealers: a team on one of them only moves up by winning
+   a hand while dealing at it. Levels can't jump past J, and stop at A. */
+const MUST_WIN = [0, JACK, 12];
+function raise(level, up, asDealers) {
+  if (!asDealers && MUST_WIN.includes(level)) return level;
   let n = level + up;
   if (level < JACK && n > JACK) n = JACK;
   return Math.min(12, n);
@@ -714,7 +717,7 @@ function endHand(G, lastWinner, lastLead, lastWinCards) {
     const up = p === 0 ? 3 : p < STEP ? 2 : 1;
     R.winTeam = dTeam; R.up = up; R.swap = false;
     if (G.levels[dTeam] === 12) { G.winner = dTeam; }
-    else G.levels[dTeam] = raise(G.levels[dTeam], up);
+    else G.levels[dTeam] = raise(G.levels[dTeam], up, true);
     // Jack rule: point-scoring team sitting on J misses 120 and the dealers take the last trick with Jacks only -> back to 2
     if (G.levels[aTeam] === JACK && team(lastWinner) === dTeam && lastWinCards && lastWinCards.length && lastWinCards.every((c) => c.s !== 4 && c.r === JACK)) {
       G.levels[aTeam] = 0; R.jackDrop = aTeam;
@@ -723,7 +726,9 @@ function endHand(G, lastWinner, lastLead, lastWinCards) {
   } else {
     const up = Math.floor((p - THRESHOLD) / STEP);
     R.winTeam = aTeam; R.up = up; R.swap = true;
-    G.levels[aTeam] = raise(G.levels[aTeam], up);
+    const was = G.levels[aTeam];
+    G.levels[aTeam] = raise(was, up, false);
+    if (up > 0 && G.levels[aTeam] === was) R.mustPlay = was; // stuck on 2/J until they win it dealing
     G.nextDealer = (G.dealer + 1) % 4;
   }
   if (G.winner === null) R.up = Math.max(0, G.levels[R.winTeam] - R.levelBefore[R.winTeam]); // after J/A caps
@@ -1343,7 +1348,7 @@ const LESSONS = [
         text: 'At the end of a hand the attackers add up their points. <b>120 or more</b> takes the deal, and they also go up a level at 180, 240 and 300.' },
       { kind: 'say', text: 'If they fall short, the dealers go up: 1 level for 60–115, 2 levels for 5–55, and 3 levels for a shutout.' },
       { kind: 'say', text: '<b>Last-trick bonus:</b> if the attackers win the very last trick, the kitty’s points count ×2 for a single, ×4 for a pair, ×6 for a triple and ×8 for a tractor. Strong players save trumps for the end.' },
-      { kind: 'say', text: '<b>Your table’s Jack rules:</b> no team can skip J or A; you stop there and have to play it. And if the point team is on J, misses 120, and the dealers win the last trick with Jacks [[J♣ J♣]], the point team drops all the way back to 2.' },
+      { kind: 'say', text: '<b>Your table’s level rules:</b> no team can skip 2, J or A. On 2 or J you only move up by winning a hand as the dealers on that level, however many points you score attacking. And if the point team is on J, misses 120, and the dealers win the last trick with Jacks [[J♣ J♣]], the point team drops all the way back to 2.' },
       { kind: 'say', final: true, text: 'That’s the whole game! <b>Coach tips</b> are on for your next game: on each turn the coach suggests a play and explains why. You can turn them off in the Menu.' },
     ],
   },
@@ -1661,6 +1666,7 @@ function resultHTML(G) {
   if (G.phase === 'gameOver') { head = G.winner === 0 ? '赢了! You win the game' : 'They won this game'; line = `${cap(tp(G.winner))} defended the deal at Ace.`; }
   else if (R.swap) { head = us ? 'You take the deal' : 'They take the deal'; line = `${aName} reached ${R.points} points (needed ${T.THRESHOLD})${R.up ? ` and go up ${R.up} level${R.up > 1 ? 's' : ''}` : ''}. ${nm(G.nextDealer)} deals next.`; }
   else { head = us ? 'You held the deal' : 'They held the deal'; line = `${aName} only reached ${R.points} of ${T.THRESHOLD}, so ${dLow} go up ${R.up} level${R.up > 1 ? 's' : ''}. ${nm(G.nextDealer)} deals next.`; }
+  if (R.mustPlay !== undefined) line += ` ${cap(tp(1 - R.dealerTeam))} ${R.mustPlay === 0 ? "haven't won their 2 yet" : 'are on J'}, so the extra levels don't count: they have to win ${rankTxt(R.mustPlay)} as the dealers first.`;
   if (R.jackDrop !== undefined) line += ` <strong>Jack rule:</strong> ${cap(tp(R.jackDrop))} were on J and ${dLow} won the last trick with Jacks, so ${tp(R.jackDrop)} drop back to 2.`;
   const kit = `<div class="kitrow">${T.sortHand(R.buried, x).map((c) => cardHTML(c, x, 'mini')).join('')}</div>`;
   const bonus = R.mult ? `${aName} won the last trick, so the kitty's ${R.kittyPts} pts count ×${R.mult} = <strong>${R.bonus}</strong>.` : `${dName} won the last trick, so the kitty's ${R.kittyPts} pts stay safe.`;
@@ -1695,7 +1701,7 @@ function rulesHTML() {
   <li>Attackers need ${T.THRESHOLD} to take the deal, and go up one level for every ${T.STEP} beyond that (180, 240, 300).</li>
   <li>If the attackers fall short, the defenders go up: 1 level at 60–115, 2 levels at 5–55, 3 levels for a shutout.</li>
   <li>If the attackers win the last trick, the buried kitty points count ×2 (single), ×4 (pair), ×6 (triple), or ×8 (tractor).</li>
-  <li>You can't skip Jack or Ace. A team that would jump past J stops at J and has to play it. A team at Ace has to defend successfully as dealers to win the game.</li>
+  <li>You can't skip 2, Jack or Ace. A team on 2 or J only moves up by winning a hand as the dealers on that level, however many points it scores while attacking. A team that would jump past J stops at J. A team at Ace has to defend successfully as dealers to win the game.</li>
   <li><strong>Jack rule:</strong> if the point-scoring team is on J, falls short of 120, and the dealers win the last trick with a Jack or pairs/triples of Jacks (any suit), the point-scoring team drops back to 2.</li></ul>
   <h3>Throwing 甩牌</h3>
   <ul><li>When you lead, you can play several combinations of one suit at once, like your whole remaining suit when you think nobody else can beat it. Select them all and tap <strong>Throw</strong>.</li>

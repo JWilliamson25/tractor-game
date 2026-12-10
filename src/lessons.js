@@ -170,7 +170,7 @@ const LESSONS = [
         text: 'At the end of a hand the attackers add up their points. <b>120 or more</b> takes the deal, and they also go up a level at 180, 240 and 300.' },
       { kind: 'say', text: 'If they fall short, the dealers go up: 1 level for 60–115, 2 levels for 5–55, and 3 levels for a shutout.' },
       { kind: 'say', text: '<b>Last-trick bonus:</b> if the attackers win the very last trick, the kitty’s points count ×2 for a single, ×4 for a pair, ×6 for a triple and ×8 for a tractor. Strong players save trumps for the end.' },
-      { kind: 'say', text: '<b>Your table’s Jack rules:</b> no team can skip J or A; you stop there and have to play it. And if the point team is on J, misses 120, and the dealers win the last trick with Jacks [[J♣ J♣]], the point team drops all the way back to 2.' },
+      { kind: 'say', text: '<b>Your table’s level rules:</b> no team can skip 2, J or A. On 2 or J you only move up by winning a hand as the dealers on that level, however many points you score attacking. And if the point team is on J, misses 120, and the dealers win the last trick with Jacks [[J♣ J♣]], the point team drops all the way back to 2.' },
       { kind: 'say', final: true, text: 'That’s the whole game! <b>Coach tips</b> are on for your next game: on each turn the coach suggests a play and explains why. You can turn them off in the Menu.' },
     ],
   },
