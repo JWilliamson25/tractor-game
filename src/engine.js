@@ -600,6 +600,41 @@ function winCandidates(G, seat) {
   return out.filter((u) => validateFollow(u, hand, lead, x).ok).sort((a, b) => sumKey(a, k) - sumKey(b, k));
 }
 
+/* House convention: partner leads a small card in a suit you're out of so that you
+   "kill" it: trump in, win the trick and take over the lead. Returns the trump to play,
+   or null when it doesn't apply (partner's card already wins, no trump worth spending). */
+function partnerKill(G, seat) {
+  const plays = G.trick.plays;
+  if (!plays.length || plays[0].seat !== partnerOf(seat)) return null;
+  const x = ctx(G), hand = G.hands[seat], lead = leadDesc(plays[0].cards, x);
+  if (lead.throw || lead.suit === 'T' || hand.some((c) => esuit(c, x) === lead.suit)) return null;
+  const si = suitIdx(lead.suit);
+  const last = (seat + 1) % 4; // the one opponent still to play
+  const overRisk = plays.length < 3 && G.voids[last][si] && !G.voids[last][4];
+  if (plays[trickWinner(plays, x)].seat === partnerOf(seat)) {
+    if (lead.N > 1) return null;
+    if (isBoss(plays[0].cards, x, unseenFor(G, seat)) && !overRisk) return null; // already ours: feed it points instead
+  }
+  const res = reserveFor(G, seat, x);
+  const wins = winCandidates(G, seat).filter((u) => !u.some((c) => res.has(c.id)));
+  if (!wins.length) return null;
+  const cheap = wins.filter((u) => !u.some((c) => c.s === 4 || c.r === G.level));
+  if (!cheap.length) return lead.N === 1 || sumPts(plays.flatMap((p) => p.cards)) >= 5 ? wins[0] : null;
+  if (!overRisk) return cheap[0];
+  // that opponent could trump over us, so go in with a higher trump that carries no points
+  const clean = cheap.filter((u) => !sumPts(u));
+  return clean.length ? clean[clean.length - 1] : cheap[0];
+}
+
+/* The other half: with no sure winners left, one small card in a suit partner is out of
+   (and the opponents aren't, as far as anyone has seen) lets partner trump it and take over. */
+function isPassLead(G, seat, cards) {
+  if (cards.length !== 1 || isTrump(cards[0], ctx(G))) return false;
+  const x = ctx(G), su = esuit(cards[0], x), p = partnerOf(seat), opp = [(seat + 1) % 4, (seat + 3) % 4];
+  return G.voids[p][su] && !G.voids[p][4] && !opp.some((o) => G.voids[o][su])
+    && cashLeads(G.hands[seat], x, unseenFor(G, seat), opp, G.voids) === 0;
+}
+
 const AI = {
   declRatio(G, seat, o) {
     const h = G.hands[seat];
@@ -712,8 +747,9 @@ const AI = {
           if (boss) { s = 100 + size * 10 + p * 2 + (endgame ? 15 : 0); if (oppVoid && tOut > 0) s -= 95; }
           else {
             s = 20 + size * 3 - c.top * 1.2 - p * 3 + (Hs.length <= 3 && size === 1 ? 6 : 0) - (oppVoid ? 10 : 0);
-            // pass: partner is out of this suit and can trump it, opponents can't
-            if (pVoid && !oppVoid && !G.voids[partner][4]) s += 25;
+            // pass: partner is out of this suit and can trump it, opponents can't. One small card
+            // is enough, and with no sure winners left it's the best thing to lead.
+            if (pVoid && !oppVoid && !G.voids[partner][4] && size === 1) s = (stuck ? 100 : 55) - c.top * 1.2 - p * 3;
           }
         } else {
           if (boss) s = (dealerTeam || frac > 0.45 ? 70 : 35) + size * 10;
@@ -751,6 +787,8 @@ const AI = {
       const jw = wins.find((u) => u.every((c) => c.s !== 4 && c.r === JACK));
       if (jw && safeOf(jw)) return jw;
     }
+    const kill = lastTrick ? null : partnerKill(G, seat);
+    if (kill) return kill;
     // Did partner lead something weak on purpose, to hand me the lead?
     const partnerLed = plays[0].seat === partnerOf(seat);
     const opp = [(seat + 1) % 4, (seat + 3) % 4];
@@ -912,7 +950,12 @@ const HARD = {
   play(G, seat, budget) {
     const x = ctx(G);
     const leading = !G.trick.plays.length;
-    const cands = leading ? leadOptions(G, seat, 9) : followOptions(G, seat);
+    let cands = leading ? leadOptions(G, seat, 9) : followOptions(G, seat);
+    // Partner is counting on the kill: look ahead only to pick which trump, never to discard instead
+    const kill = !leading && G.hands[seat].length > leadCls(G).N && partnerKill(G, seat);
+    if (kill) cands = dedupe([kill, ...winCandidates(G, seat).slice(0, 6)]);
+    // Same for handing partner the lead: look ahead only to pick which small card
+    if (leading && isPassLead(G, seat, cands[0])) cands = cands.filter((c) => isPassLead(G, seat, c));
     if (cands.length <= 1) return cands[0] || AI.play(G, seat);
     const hand = G.hands[seat];
     const horizon = 99; // always play the hand out to the end (kitty bonus and thresholds matter)
@@ -952,7 +995,7 @@ function sortHand(cards, x) {
 const API = {
   SUIT_SYM, SUIT_NAME, RANK_TXT, NAMES, NDECKS, KITTY, HAND, DEALT, TOTAL_POINTS, THRESHOLD, STEP,
   makeDeck, shuffle, team, partnerOf, isTrump, esuit, ov, pts, sumPts, ckey, cardText, suitLabel, classify, shapeName,
-  JACK, raise, unseenFor, IDS, isBoss, findUnits, decompose, leadDesc, throwCheck, validateLead, validateFollow, trickWinner, ctx, newGame, startHand, dealRound, declOptions, declare, declText,
+  JACK, raise, unseenFor, IDS, isBoss, partnerKill, isPassLead, findUnits, decompose, leadDesc, throwCheck, validateLead, validateFollow, trickWinner, ctx, newGame, startHand, dealRound, declOptions, declare, declText,
   HARD, followOptions, leadOptions, sampleWorld, finishDeclare, afterDeal, chaodiAct, finishChaodi, bury, turnSeat, leadCls, checkPlay, playCards, resolveTrick, nextHand, nextGame, declStrength, AI, constructFollow, sortHand, lowKey, pointsKey,
 };
 if (typeof module !== 'undefined' && module.exports) module.exports = API; else root.TR = API;

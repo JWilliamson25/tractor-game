@@ -19,6 +19,7 @@ Tractor (Sheng Ji / 升级) in the browser: one player plus three computer playe
 ## Learning and difficulty
 - **Learn to play:** 8 short interactive lessons on the real table (Menu → Learn to play). New players are offered them on first visit.
 - **Coach tips:** during a real game, the coach suggests a play each turn and explains why (Menu to turn on/off).
+- **Partner play:** computer players on both teams trump in when their partner leads a small card in a suit they are out of, and, with no sure winners left, lead one small card in a suit their partner is out of.
 - **Computer skill:** Hard (default) looks ahead by sampling possible hidden hands and playing each option out to the end of the hand; Normal uses the quicker rule-based player.
 
 ## Files

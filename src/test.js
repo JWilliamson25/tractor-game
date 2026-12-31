@@ -52,6 +52,40 @@ console.log('fuzz done, errors', errors);
   }
 }
 
+// 1c) partner play: trump a partner's small card in a suit you're out of, and lead one for them
+{
+  const S = 0, H = 1, C = 2, D = 3; // hearts are trump, level 2
+  const deck = T.makeDeck(), used = new Set();
+  const take = (s, ...rs) => rs.map((r) => { const c = deck.find((q) => !used.has(q.id) && q.s === s && q.r === r); used.add(c.id); return c; });
+  const table = (seat, hand, leader) => {
+    const G = T.newGame();
+    Object.assign(G, { phase: 'play', level: 0, trump: H, dealer: 0, burier: 0, decl: null, chaodi: false, buried: [], deck, trick: { leader, plays: [] },
+      played: [], playedBy: [[], [], [], []], voids: [0, 1, 2, 3].map(() => [false, false, false, false, false]), points: 0 });
+    const rest = T.shuffle(deck.filter((c) => !used.has(c.id)));
+    G.hands = [0, 1, 2, 3].map((s) => (s === seat ? hand : rest.splice(0, hand.length)));
+    return G;
+  };
+  for (const seat of [0, 1, 2, 3]) for (const who of ['AI', 'HARD']) for (const oppWins of [false, true]) for (const overRisk of [false, true]) {
+    used.clear();
+    const p = T.partnerOf(seat);
+    const hand = [...take(H, 2, 3, 4, 5, 7), ...take(S, 1, 2, 4, 5, 6), ...take(C, 1, 2, 4, 5, 6)];
+    const led = take(D, 2), next = take(D, oppWins ? 9 : 1);
+    const G = table(seat, hand, p);
+    G.trick.plays = [{ seat: p, cards: led }, { seat: (p + 1) % 4, cards: next }];
+    G.voids[seat][D] = true; if (overRisk) G.voids[(seat + 1) % 4][D] = true;
+    const c = who === 'HARD' ? T.HARD.play(G, seat, 5) : T.AI.play(G, seat);
+    if (!T.isTrump(c[0], T.ctx(G))) fail(`${who} seat ${seat} did not trump partner's small card: ${T.cardText(c[0])}`);
+  }
+  for (const seat of [0, 1, 2, 3]) for (const who of ['AI', 'HARD']) {
+    used.clear();
+    const hand = [...take(H, 2, 3, 7), ...take(S, 1, 2, 4, 5, 6, 7), ...take(D, 1, 2, 4, 5, 7, 9)];
+    const G = table(seat, hand, seat);
+    G.voids[T.partnerOf(seat)][D] = true;
+    const c = who === 'HARD' ? T.HARD.play(G, seat, 5) : T.AI.play(G, seat);
+    if (c.length !== 1 || c[0].s !== D || T.pts(c[0])) fail(`${who} seat ${seat} did not lead small into partner's void: ${c.map(T.cardText)}`);
+  }
+}
+
 // 2) full games, all computer players
 const t0 = Date.now();
 let throws = 0, throwFails = 0, chaodiHands = 0, chaodiBids = 0;
