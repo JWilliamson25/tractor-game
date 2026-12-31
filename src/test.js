@@ -31,13 +31,34 @@ for (let it = 0; it < 4000; it++) {
 }
 console.log('fuzz done, errors', errors);
 
+// 1b) calling the kitty: pairs vs pairs and triples vs triples go by suit; singles don't
+{
+  const S = 0, H = 1, C = 2, D = 3;
+  const call = (count, suit, joker) => ({ seat: 1, count, suit: joker ? -1 : suit, joker: joker || null });
+  const ladder = [call(1, D), call(2, D), call(2, C), call(2, H), call(2, S), call(2, 0, 'SJ'), call(2, 0, 'BJ'),
+    call(3, D), call(3, C), call(3, H), call(3, S), call(3, 0, 'SJ'), call(3, 0, 'BJ')];
+  const deck = T.makeDeck(), level = 0;
+  const cardsFor = (o) => deck.filter((c) => (o.joker ? c.s === 4 && c.r === (o.joker === 'BJ' ? 14 : 13) : c.s === o.suit && c.r === level)).slice(0, o.count);
+  const canBeat = (o, cur) => T.declOptions({ level, decl: cur, hands: [cardsFor(o)] }, 0).length > 0;
+  ladder.forEach((a, i) => ladder.forEach((b, j) => { if (canBeat(a, b) !== (i > j)) fail(`bid order ${i} vs ${j}`); }));
+  for (const a of [S, H, C, D]) for (const b of [S, H, C, D]) if (canBeat(call(1, a), call(1, b))) fail('single beat single');
+  // holding a triple of a higher suit against a pair: both sizes are offered
+  const both = T.declOptions({ level, decl: call(2, D), hands: [cardsFor(call(3, S))] }, 0).map((o) => o.count).join();
+  if (both !== '2,3') fail('pair and triple not both offered: ' + both);
+  // in play, off-suit level cards are equal, so the first one played wins (with or without a trump suit)
+  for (const trump of [-1, H]) for (const n of [1, 2, 3]) {
+    const p = [D, S, C].map((s, i) => ({ seat: i, cards: cardsFor(call(n, s)) }));
+    for (const plays of [p, p.slice().reverse()]) if (T.trickWinner(plays, { level, trump }) !== 0) fail('off-suit level cards not equal in play');
+  }
+}
+
 // 2) full games, all computer players
 const t0 = Date.now();
 let throws = 0, throwFails = 0, chaodiHands = 0, chaodiBids = 0;
 let games = 0, hands = 0, swaps = 0, ptsSum = 0, maxHands = 0;
 const levelWins = [0, 0];
-for (let g = 0; g < 150; g++) {
-  const G = T.newGame();
+let carry = 0;
+function play(G) {
   let guard = 0;
   while (G.phase !== 'gameOver' && guard++ < 200) {
     while (!T.dealRound(G)) {
@@ -70,7 +91,19 @@ for (let g = 0; g < 150; g++) {
     if (G.result.points - G.result.bonus > 300) fail('too many points');
     if (G.phase === 'handEnd') T.nextHand(G);
   }
+}
+for (let g = 0; g < 150; g++) {
+  const G = T.newGame();
+  play(G);
   if (G.phase !== 'gameOver') fail('game did not end');
-  else { games++; levelWins[G.winner]++; maxHands = Math.max(maxHands, G.handNo); }
+  else {
+    games++; levelWins[G.winner]++; maxHands = Math.max(maxHands, G.handNo);
+    // next game: winners back to 2 and dealing, losers keep their level
+    const w = G.winner, keep = G.levels[1 - w];
+    T.nextGame(G);
+    if (G.levels[w] !== 0 || G.levels[1 - w] !== keep) fail('wrong levels after an Ace win');
+    if (G.level !== 0 || T.team(G.dealer) !== w || G.winner !== null || G.phase !== 'deal' || G.handNo !== 1) fail('next game not set up');
+    if (carry++ < 40) { play(G); if (G.phase !== 'gameOver') fail('follow-on game did not end'); }
+  }
 }
 console.log({ games, hands, avgHands: (hands / games).toFixed(1), maxHands, swapRate: (swaps / hands).toFixed(2), avgPts: (ptsSum / hands).toFixed(0), levelWins, throws, throwFails, bidsPerHand: (chaodiBids / chaodiHands).toFixed(2), ms: Date.now() - t0, errors });

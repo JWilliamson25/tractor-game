@@ -263,23 +263,31 @@ function dealRound(G) {
   return G.dealIdx >= DEALT;
 }
 
-function declStrength(o) { return o.count * 10 + (o.joker === 'BJ' ? 2 : o.joker === 'SJ' ? 1 : 0); }
+/* Calls for the kitty: more cards beat fewer. Between pairs, or between triples, the suit decides:
+   diamonds < clubs < hearts < spades < small jokers < big jokers. Singles don't outrank each other. */
+const BID_RANK = [4, 3, 2, 1]; // by suit index: spades, hearts, clubs, diamonds
+function declStrength(o) {
+  if (o.count < 2) return o.count * 10;
+  return o.count * 10 + (o.joker === 'BJ' ? 6 : o.joker === 'SJ' ? 5 : BID_RANK[o.suit]);
+}
 function declOptions(G, seat) {
-  const cur = G.decl ? G.decl.str : 0;
+  const cur = G.decl ? declStrength(G.decl) : 0;
+  const curN = G.decl ? G.decl.count : 0;
+  // per suit: the smallest call that wins, plus the next size up when a higher suit wins at the same size
   const hand = G.hands[seat];
   const out = [];
   for (let s = 0; s < 4; s++) {
     const n = hand.filter((c) => c.s === s && c.r === G.level).length;
     for (let m = 1; m <= n; m++) {
       const o = { seat, suit: s, count: m, joker: null }; o.str = declStrength(o);
-      if (o.str > cur) { out.push(o); break; }
+      if (o.str > cur) { out.push(o); if (m > curN) break; }
     }
   }
   for (const [jr, name] of [[13, 'SJ'], [14, 'BJ']]) {
     const n = hand.filter((c) => c.s === 4 && c.r === jr).length;
     for (let m = 2; m <= n; m++) {
       const o = { seat, suit: -1, count: m, joker: name }; o.str = declStrength(o);
-      if (o.str > cur) { out.push(o); break; }
+      if (o.str > cur) { out.push(o); if (m > curN) break; }
     }
   }
   return out;
@@ -467,6 +475,13 @@ function endHand(G, lastWinner, lastLead, lastWinCards) {
   G.phase = G.winner !== null ? 'gameOver' : 'handEnd';
 }
 function nextHand(G) { startHand(G); }
+/* After an Ace win: only the winners go back to 2; the losers keep their level.
+   The deal rotates as after any defended hand, so the winners deal first, at 2. */
+function nextGame(G) {
+  G.levels[G.winner] = 0;
+  G.winner = null; G.handNo = 0; G.history = [];
+  startHand(G);
+}
 
 /* ---------------- computer players ---------------- */
 const IDS = [];
@@ -938,7 +953,7 @@ const API = {
   SUIT_SYM, SUIT_NAME, RANK_TXT, NAMES, NDECKS, KITTY, HAND, DEALT, TOTAL_POINTS, THRESHOLD, STEP,
   makeDeck, shuffle, team, partnerOf, isTrump, esuit, ov, pts, sumPts, ckey, cardText, suitLabel, classify, shapeName,
   JACK, raise, unseenFor, IDS, isBoss, findUnits, decompose, leadDesc, throwCheck, validateLead, validateFollow, trickWinner, ctx, newGame, startHand, dealRound, declOptions, declare, declText,
-  HARD, followOptions, leadOptions, sampleWorld, finishDeclare, afterDeal, chaodiAct, finishChaodi, bury, turnSeat, leadCls, checkPlay, playCards, resolveTrick, nextHand, AI, constructFollow, sortHand, lowKey, pointsKey,
+  HARD, followOptions, leadOptions, sampleWorld, finishDeclare, afterDeal, chaodiAct, finishChaodi, bury, turnSeat, leadCls, checkPlay, playCards, resolveTrick, nextHand, nextGame, declStrength, AI, constructFollow, sortHand, lowKey, pointsKey,
 };
 if (typeof module !== 'undefined' && module.exports) module.exports = API; else root.TR = API;
 })(this);

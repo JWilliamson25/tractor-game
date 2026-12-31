@@ -143,7 +143,7 @@ const LESSONS = [
     steps: [
       { kind: 'say', setup: () => mk({ dealer: 0, phase: 'bury', hands: { 0: 'A♠ K♠ 9♠ 6♣ 3♣ 8♦ 7♦ 4♦ Q♥ 5♥ 2♥ SJ', 1: '3♠ 4♠ 6♠ 7♣ 8♣ 9♦ J♦ 3♦ 6♥ 7♥ 8♥ 9♥', 2: '8♠ 9♠ 4♣ 5♣ Q♣ 6♦ 7♦ 4♦ J♥ Q♥ 3♥ 4♥', 3: '10♠ J♠ 3♣ 9♣ 8♦ 10♦ Q♦ 6♥ K♥ A♥ 10♥ 5♥' }, kitty: '3♠ 4♠ 10♣ 5♦ 9♥ J♣' }),
         text: 'After the deal there are 6 cards left over: the <b>kitty</b>. The dealer picks them up, then buries any 6 cards face down.' },
-      { kind: 'say', text: 'In the first hand, whoever shows a level card to name trump becomes the dealer. After that (your table’s rule), the dealer picks up first, then the kitty goes around the table: anyone can show more level cards to take it and bury 6 of their own.' },
+      { kind: 'say', text: 'In the first hand, whoever shows a level card to name trump becomes the dealer. After that (your table’s rule), the dealer picks up first, then the kitty goes around the table: anyone can beat the last call to take it and bury 6 of their own. More level cards beat fewer, and between two pairs or two triples the higher suit wins: diamonds, clubs, hearts, spades, then jokers.' },
       { kind: 'bury', text: 'You’re the dealer and just picked up the 6 cards with gold dots. Choose 6 cards to bury and tap <b>Bury 6</b>. Good choices: low cards with no points, from short suits you’d like to empty.', hint: '3♠ 4♠ 3♣ 6♣ 4♦ 7♦',
         after: (G) => {
           const p = T.sumPts(G.buried);
